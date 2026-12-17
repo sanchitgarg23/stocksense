@@ -1,0 +1,1468 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://stocksense.local/schema.json",
+ "title": "StockSense website data",
+ "description": "Contract between the Python export (stocksense.export.web) and the website (web/src/lib/types.ts). Stock and cost values are simulated.",
+ "$defs": {
+  "metadata": {
+   "type": "object",
+   "properties": {
+    "schema_version": {
+     "type": "string",
+     "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "data_version": {
+     "type": "string",
+     "minLength": 1
+    },
+    "dataset": {
+     "type": "object",
+     "properties": {
+      "name": {
+       "type": "string"
+      },
+      "source": {
+       "type": "string"
+      },
+      "doi": {
+       "type": "string"
+      },
+      "url": {
+       "type": "string"
+      },
+      "licence_listed_by_uploader": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "doi",
+      "licence_listed_by_uploader",
+      "name",
+      "source",
+      "url"
+     ],
+     "additionalProperties": false
+    },
+    "caveats": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1
+     }
+    },
+    "last_sales_date": {
+     "type": "string",
+     "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "forecast": {
+     "type": "object",
+     "properties": {
+      "origin": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "start": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "end": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "horizon_days": {
+       "const": 28
+      },
+      "model": {
+       "type": "string",
+       "enum": [
+        "seasonal_naive",
+        "weekday_mean_4",
+        "sarimax",
+        "random_forest",
+        "xgboost",
+        "ensemble"
+       ]
+      },
+      "best_baseline": {
+       "type": "string",
+       "enum": [
+        "seasonal_naive",
+        "weekday_mean_4",
+        "sarimax",
+        "random_forest",
+        "xgboost",
+        "ensemble"
+       ]
+      },
+      "fit_seconds": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "predict_seconds": {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     },
+     "required": [
+      "best_baseline",
+      "end",
+      "fit_seconds",
+      "horizon_days",
+      "model",
+      "origin",
+      "predict_seconds",
+      "start"
+     ],
+     "additionalProperties": false
+    },
+    "frozen_tags": {
+     "type": "object",
+     "properties": {
+      "selection": {
+       "type": "string"
+      },
+      "rules": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "rules",
+      "selection"
+     ],
+     "additionalProperties": false
+    },
+    "policy": {
+     "type": "object",
+     "properties": {
+      "review_period_days": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "default_lead_time_days": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "lead_time_range_days": {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       },
+       "minItems": 2,
+       "maxItems": 2
+      },
+      "default_service_level": {
+       "type": "number"
+      },
+      "service_levels": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      },
+      "max_protection_days": {
+       "type": "integer",
+       "maximum": 28
+      },
+      "rounding_tolerance": {
+       "type": "number"
+      },
+      "holding_cost_rate_per_year": {
+       "type": "number"
+      },
+      "lost_sale_cost_rate": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "default_lead_time_days",
+      "default_service_level",
+      "holding_cost_rate_per_year",
+      "lead_time_range_days",
+      "lost_sale_cost_rate",
+      "max_protection_days",
+      "review_period_days",
+      "rounding_tolerance",
+      "service_levels"
+     ],
+     "additionalProperties": false
+    },
+    "uncertainty": {
+     "type": "object",
+     "properties": {
+      "model": {
+       "type": "string",
+       "enum": [
+        "seasonal_naive",
+        "weekday_mean_4",
+        "sarimax",
+        "random_forest",
+        "xgboost",
+        "ensemble"
+       ]
+      },
+      "pool_by": {
+       "type": "string"
+      },
+      "scale_days": {
+       "type": "integer"
+      },
+      "interval_levels": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      },
+      "calibration_end": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "cumulative_quantiles": {
+       "type": "object",
+       "propertyNames": {
+        "type": "string",
+        "enum": [
+         "FOODS",
+         "HOBBIES",
+         "HOUSEHOLD"
+        ]
+       },
+       "additionalProperties": {
+        "type": "object",
+        "patternProperties": {
+         "^0\\.\\d+$": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          },
+          "minItems": 28,
+          "maxItems": 28
+         }
+        },
+        "additionalProperties": false,
+        "minProperties": 1
+       }
+      }
+     },
+     "required": [
+      "calibration_end",
+      "cumulative_quantiles",
+      "interval_levels",
+      "model",
+      "pool_by",
+      "scale_days"
+     ],
+     "additionalProperties": false
+    },
+    "files": {
+     "type": "object",
+     "properties": {
+      "overview": {
+       "type": "string"
+      },
+      "model_comparison": {
+       "type": "string"
+      },
+      "inventory": {
+       "type": "string"
+      },
+      "series": {
+       "type": "string"
+      },
+      "schema": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "inventory",
+      "model_comparison",
+      "overview",
+      "schema",
+      "series"
+     ],
+     "additionalProperties": false
+    },
+    "simulated_fields": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "caveats",
+    "data_version",
+    "dataset",
+    "files",
+    "forecast",
+    "frozen_tags",
+    "last_sales_date",
+    "policy",
+    "schema_version",
+    "simulated_fields",
+    "uncertainty"
+   ],
+   "additionalProperties": false
+  },
+  "overview": {
+   "type": "object",
+   "properties": {
+    "schema_version": {
+     "type": "string",
+     "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "data_version": {
+     "type": "string",
+     "minLength": 1
+    },
+    "as_of": {
+     "type": "string",
+     "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "simulated_stock": {
+     "const": true
+    },
+    "series": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "series_id": {
+        "type": "string",
+        "pattern": "^[A-Z]+_\\d+_\\d{3}_[A-Z]{2}_\\d+$"
+       },
+       "item_id": {
+        "type": "string"
+       },
+       "cat_id": {
+        "type": "string",
+        "enum": [
+         "FOODS",
+         "HOBBIES",
+         "HOUSEHOLD"
+        ]
+       },
+       "store_id": {
+        "type": "string"
+       },
+       "mean_daily_sales_28d": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "forecast_28d": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "on_hand": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "on_order": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "order_quantity": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "days_of_stock": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "stockout_date": {
+        "anyOf": [
+         {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "shift_flagged": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "cat_id",
+       "days_of_stock",
+       "forecast_28d",
+       "item_id",
+       "mean_daily_sales_28d",
+       "on_hand",
+       "on_order",
+       "order_quantity",
+       "series_id",
+       "shift_flagged",
+       "stockout_date",
+       "store_id"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "as_of",
+    "data_version",
+    "schema_version",
+    "series",
+    "simulated_stock"
+   ],
+   "additionalProperties": false
+  },
+  "series": {
+   "type": "object",
+   "properties": {
+    "schema_version": {
+     "type": "string",
+     "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "data_version": {
+     "type": "string",
+     "minLength": 1
+    },
+    "series_id": {
+     "type": "string",
+     "pattern": "^[A-Z]+_\\d+_\\d{3}_[A-Z]{2}_\\d+$"
+    },
+    "item_id": {
+     "type": "string"
+    },
+    "dept_id": {
+     "type": "string"
+    },
+    "cat_id": {
+     "type": "string",
+     "enum": [
+      "FOODS",
+      "HOBBIES",
+      "HOUSEHOLD"
+     ]
+    },
+    "store_id": {
+     "type": "string"
+    },
+    "state_id": {
+     "type": "string"
+    },
+    "history": {
+     "type": "object",
+     "properties": {
+      "start": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "units_sold": {
+       "type": "array",
+       "items": {
+        "type": [
+         "number",
+         "null"
+        ]
+       }
+      }
+     },
+     "required": [
+      "start",
+      "units_sold"
+     ],
+     "additionalProperties": false
+    },
+    "price": {
+     "type": "object",
+     "properties": {
+      "value": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "currency": {
+       "const": "USD"
+      },
+      "date": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      }
+     },
+     "required": [
+      "currency",
+      "date",
+      "value"
+     ],
+     "additionalProperties": false
+    },
+    "forecast": {
+     "type": "object",
+     "properties": {
+      "model": {
+       "type": "string",
+       "enum": [
+        "seasonal_naive",
+        "weekday_mean_4",
+        "sarimax",
+        "random_forest",
+        "xgboost",
+        "ensemble"
+       ]
+      },
+      "origin": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "start": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "daily": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 28,
+       "maxItems": 28
+      },
+      "cumulative": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 28,
+       "maxItems": 28
+      },
+      "lower_80": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 28,
+       "maxItems": 28
+      },
+      "upper_80": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 28,
+       "maxItems": 28
+      },
+      "lower_95": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 28,
+       "maxItems": 28
+      },
+      "upper_95": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 28,
+       "maxItems": 28
+      }
+     },
+     "required": [
+      "cumulative",
+      "daily",
+      "lower_80",
+      "lower_95",
+      "model",
+      "origin",
+      "start",
+      "upper_80",
+      "upper_95"
+     ],
+     "additionalProperties": false
+    },
+    "scale": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "stock": {
+     "type": "object",
+     "properties": {
+      "simulated": {
+       "const": true
+      },
+      "as_of": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "on_hand": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "on_order": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "quantity": {
+          "type": "integer",
+          "minimum": 1
+         },
+         "arrives": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+         }
+        },
+        "required": [
+         "arrives",
+         "quantity"
+        ],
+        "additionalProperties": false
+       }
+      }
+     },
+     "required": [
+      "as_of",
+      "on_hand",
+      "on_order",
+      "simulated"
+     ],
+     "additionalProperties": false
+    },
+    "recommendation": {
+     "type": "object",
+     "properties": {
+      "simulated": {
+       "const": true
+      },
+      "lead_time_days": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "service_level": {
+       "type": "number"
+      },
+      "protection_days": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 28
+      },
+      "cum_forecast": {
+       "type": "number"
+      },
+      "cum_quantile": {
+       "type": "number"
+      },
+      "order_up_to": {
+       "type": "number"
+      },
+      "order_quantity": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "days_of_stock": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 28
+      },
+      "stockout_date": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "cum_forecast",
+      "cum_quantile",
+      "days_of_stock",
+      "lead_time_days",
+      "order_quantity",
+      "order_up_to",
+      "protection_days",
+      "service_level",
+      "simulated",
+      "stockout_date"
+     ],
+     "additionalProperties": false
+    },
+    "shift_warning": {
+     "type": "object",
+     "properties": {
+      "flagged": {
+       "type": "boolean"
+      },
+      "recent_mean": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "reference_mean": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "log_ratio": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "threshold": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "flagged",
+      "log_ratio",
+      "recent_mean",
+      "reference_mean",
+      "threshold"
+     ],
+     "additionalProperties": false
+    },
+    "backtest_w4_6": {
+     "type": "object",
+     "propertyNames": {
+      "type": "string",
+      "enum": [
+       "seasonal_naive",
+       "weekday_mean_4",
+       "sarimax",
+       "random_forest",
+       "xgboost",
+       "ensemble"
+      ]
+     },
+     "additionalProperties": {
+      "type": "object",
+      "properties": {
+       "wape": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "bias": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "rmsse": {
+        "type": [
+         "number",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "bias",
+       "rmsse",
+       "wape"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "backtest_w4_6",
+    "cat_id",
+    "data_version",
+    "dept_id",
+    "forecast",
+    "history",
+    "item_id",
+    "price",
+    "recommendation",
+    "scale",
+    "schema_version",
+    "series_id",
+    "shift_warning",
+    "state_id",
+    "stock",
+    "store_id"
+   ],
+   "additionalProperties": false
+  },
+  "model_comparison": {
+   "type": "object",
+   "properties": {
+    "schema_version": {
+     "type": "string",
+     "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "data_version": {
+     "type": "string",
+     "minLength": 1
+    },
+    "selected_model": {
+     "type": "string",
+     "enum": [
+      "seasonal_naive",
+      "weekday_mean_4",
+      "sarimax",
+      "random_forest",
+      "xgboost",
+      "ensemble"
+     ]
+    },
+    "best_baseline": {
+     "type": "string",
+     "enum": [
+      "seasonal_naive",
+      "weekday_mean_4",
+      "sarimax",
+      "random_forest",
+      "xgboost",
+      "ensemble"
+     ]
+    },
+    "notes": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "metrics": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "model": {
+         "type": "string",
+         "enum": [
+          "seasonal_naive",
+          "weekday_mean_4",
+          "sarimax",
+          "random_forest",
+          "xgboost",
+          "ensemble"
+         ]
+        },
+        "wape": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "rmsse": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "mae": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "bias": {
+         "type": [
+          "number",
+          "null"
+         ]
+        }
+       },
+       "required": [
+        "bias",
+        "mae",
+        "model",
+        "rmsse",
+        "wape"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "reporting_by_category": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "model": {
+        "type": "string",
+        "enum": [
+         "seasonal_naive",
+         "weekday_mean_4",
+         "sarimax",
+         "random_forest",
+         "xgboost",
+         "ensemble"
+        ]
+       },
+       "cat_id": {
+        "type": "string",
+        "enum": [
+         "FOODS",
+         "HOBBIES",
+         "HOUSEHOLD"
+        ]
+       },
+       "wape": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "rmsse": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "mae": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "bias": {
+        "type": [
+         "number",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "bias",
+       "cat_id",
+       "mae",
+       "model",
+       "rmsse",
+       "wape"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "bootstrap_rmsse_vs_baseline": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "object",
+      "propertyNames": {
+       "type": "string",
+       "enum": [
+        "seasonal_naive",
+        "weekday_mean_4",
+        "sarimax",
+        "random_forest",
+        "xgboost",
+        "ensemble"
+       ]
+      },
+      "additionalProperties": {
+       "type": "object",
+       "properties": {
+        "n_series": {
+         "type": "integer"
+        },
+        "mean_diff": {
+         "type": "number"
+        },
+        "ci_low": {
+         "type": "number"
+        },
+        "ci_high": {
+         "type": "number"
+        },
+        "share_resamples_below_0": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "ci_high",
+        "ci_low",
+        "mean_diff",
+        "n_series",
+        "share_resamples_below_0"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "series_won": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "object",
+      "propertyNames": {
+       "type": "string",
+       "enum": [
+        "seasonal_naive",
+        "weekday_mean_4",
+        "sarimax",
+        "random_forest",
+        "xgboost",
+        "ensemble"
+       ]
+      },
+      "additionalProperties": {
+       "type": "integer",
+       "minimum": 0
+      }
+     }
+    },
+    "interval_coverage_w4_6": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "model": {
+        "type": "string",
+        "enum": [
+         "seasonal_naive",
+         "weekday_mean_4",
+         "sarimax",
+         "random_forest",
+         "xgboost",
+         "ensemble"
+        ]
+       },
+       "coverage_80": {
+        "type": "number"
+       },
+       "coverage_95": {
+        "type": "number"
+       },
+       "width_80": {
+        "type": "number"
+       },
+       "width_95": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "coverage_80",
+       "coverage_95",
+       "model",
+       "width_80",
+       "width_95"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "interval_coverage_w4_6_by_category": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "model": {
+        "type": "string",
+        "enum": [
+         "seasonal_naive",
+         "weekday_mean_4",
+         "sarimax",
+         "random_forest",
+         "xgboost",
+         "ensemble"
+        ]
+       },
+       "cat_id": {
+        "type": "string",
+        "enum": [
+         "FOODS",
+         "HOBBIES",
+         "HOUSEHOLD"
+        ]
+       },
+       "coverage_80": {
+        "type": "number"
+       },
+       "coverage_95": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "cat_id",
+       "coverage_80",
+       "coverage_95",
+       "model"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "shift_warning": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "period",
+       "model",
+       "pairs",
+       "flagged",
+       "fire_rate",
+       "ratio_of_means"
+      ]
+     }
+    }
+   },
+   "required": [
+    "best_baseline",
+    "bootstrap_rmsse_vs_baseline",
+    "data_version",
+    "interval_coverage_w4_6",
+    "interval_coverage_w4_6_by_category",
+    "metrics",
+    "notes",
+    "reporting_by_category",
+    "schema_version",
+    "selected_model",
+    "series_won",
+    "shift_warning"
+   ],
+   "additionalProperties": false
+  },
+  "inventory": {
+   "type": "object",
+   "properties": {
+    "schema_version": {
+     "type": "string",
+     "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "data_version": {
+     "type": "string",
+     "minLength": 1
+    },
+    "simulated": {
+     "const": true
+    },
+    "start_date": {
+     "type": "string",
+     "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "end_date": {
+     "type": "string",
+     "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "settings": {
+     "type": "object",
+     "properties": {
+      "service_level": {
+       "type": "number"
+      },
+      "lead_time_days": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "review_period_days": {
+       "type": "integer"
+      },
+      "initial_stock_days": {
+       "type": "integer"
+      },
+      "holding_cost_rate_per_year": {
+       "type": "number"
+      },
+      "lost_sale_cost_rate": {
+       "type": "number"
+      },
+      "demand": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "demand",
+      "holding_cost_rate_per_year",
+      "initial_stock_days",
+      "lead_time_days",
+      "lost_sale_cost_rate",
+      "review_period_days",
+      "service_level"
+     ],
+     "additionalProperties": false
+    },
+    "summary": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "model": {
+        "type": "string",
+        "enum": [
+         "seasonal_naive",
+         "weekday_mean_4",
+         "sarimax",
+         "random_forest",
+         "xgboost",
+         "ensemble"
+        ]
+       },
+       "cat_id": {
+        "type": "string"
+       },
+       "fill_rate": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "stockout_days": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "avg_stock_units": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "avg_stock_value": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "holding_cost": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "lost_sale_cost": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "total_cost": {
+        "type": [
+         "number",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "avg_stock_units",
+       "avg_stock_value",
+       "cat_id",
+       "fill_rate",
+       "holding_cost",
+       "lost_sale_cost",
+       "model",
+       "stockout_days",
+       "total_cost"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "tradeoff": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "model": {
+        "type": "string",
+        "enum": [
+         "seasonal_naive",
+         "weekday_mean_4",
+         "sarimax",
+         "random_forest",
+         "xgboost",
+         "ensemble"
+        ]
+       },
+       "service_level": {
+        "type": "number"
+       },
+       "lead_time_days": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "fill_rate": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "stockout_days": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "avg_stock_units": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "avg_stock_value": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "holding_cost": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "lost_sale_cost": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "total_cost": {
+        "type": [
+         "number",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "avg_stock_units",
+       "avg_stock_value",
+       "fill_rate",
+       "holding_cost",
+       "lead_time_days",
+       "lost_sale_cost",
+       "model",
+       "service_level",
+       "stockout_days",
+       "total_cost"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "lost_sale_cost_sensitivity": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "model": {
+        "type": "string",
+        "enum": [
+         "seasonal_naive",
+         "weekday_mean_4",
+         "sarimax",
+         "random_forest",
+         "xgboost",
+         "ensemble"
+        ]
+       },
+       "lost_sale_cost_rate": {
+        "type": "number"
+       },
+       "holding_cost": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "lost_sale_cost": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "total_cost": {
+        "type": [
+         "number",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "holding_cost",
+       "lost_sale_cost",
+       "lost_sale_cost_rate",
+       "model",
+       "total_cost"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "cost_bootstrap": {
+     "type": "object",
+     "properties": {
+      "n_series": {
+       "type": "integer"
+      },
+      "mean_diff": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "ci_low": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "ci_high": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "share_resamples_below_0": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "total_selected": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "total_baseline": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "relative_difference": {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     },
+     "required": [
+      "ci_high",
+      "ci_low",
+      "mean_diff",
+      "n_series",
+      "relative_difference",
+      "share_resamples_below_0",
+      "total_baseline",
+      "total_selected"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "cost_bootstrap",
+    "data_version",
+    "end_date",
+    "lost_sale_cost_sensitivity",
+    "schema_version",
+    "settings",
+    "simulated",
+    "start_date",
+    "summary",
+    "tradeoff"
+   ],
+   "additionalProperties": false
+  }
+ }
+}

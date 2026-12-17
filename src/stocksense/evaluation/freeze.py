@@ -32,22 +32,28 @@ def write_frozen(cfg: Config, frozen: dict[str, Any]) -> Path:
     return path
 
 
-def load_verified_frozen(cfg: Config) -> dict[str, Any]:
-    """Return the frozen selection, or raise if it is not exactly the tagged version."""
-    path = cfg.evaluation.frozen_selection_file
-    tag = cfg.evaluation.frozen_tag
+def read_tagged_file(path: Path, tag: str, what: str) -> bytes:
+    """The file's bytes, if the tag exists and the file is byte-identical to the tagged version."""
     if not path.exists():
-        raise FrozenSelectionError(f"No frozen selection at {path}. Run `make train`, commit it and tag it '{tag}'.")
+        raise FrozenSelectionError(f"No {what} at {path}. Create it, commit it and tag the commit '{tag}'.")
     top = _git(["rev-parse", "--show-toplevel"], path.parent)
     if top.returncode != 0:
         raise FrozenSelectionError(f"{path} is not inside a git repository, so its tag cannot be checked.")
     root = Path(top.stdout.decode().strip())
     if _git(["rev-parse", "-q", "--verify", f"refs/tags/{tag}"], root).returncode != 0:
-        raise FrozenSelectionError(f"Git tag '{tag}' does not exist. Commit the frozen selection and tag it first.")
+        raise FrozenSelectionError(f"Git tag '{tag}' does not exist. Commit the {what} and tag it first.")
     rel = path.resolve().relative_to(root.resolve()).as_posix()
     tagged = _git(["show", f"{tag}:{rel}"], root)
     if tagged.returncode != 0:
         raise FrozenSelectionError(f"'{rel}' is not in the commit tagged '{tag}'.")
     if tagged.stdout != path.read_bytes():
         raise FrozenSelectionError(f"'{rel}' differs from the version tagged '{tag}'. Windows 4-6 stay locked.")
-    return json.loads(tagged.stdout.decode())
+    return tagged.stdout
+
+
+def load_verified_frozen(cfg: Config) -> dict[str, Any]:
+    """Return the frozen selection, or raise if it is not exactly the tagged version."""
+    path = cfg.evaluation.frozen_selection_file
+    if not path.exists():
+        raise FrozenSelectionError(f"No frozen selection at {path}. Run `make train`, commit it and tag it '{cfg.evaluation.frozen_tag}'.")
+    return json.loads(read_tagged_file(path, cfg.evaluation.frozen_tag, "frozen selection").decode())

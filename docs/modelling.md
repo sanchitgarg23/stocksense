@@ -1,5 +1,8 @@
 # Modelling design (Phases 2-3)
 
+Phase 4 (intervals, shift warning, reorder policy, simulation, website data)
+is described in `docs/inventory.md`.
+
 How forecasts are set up, which features each model may use, how models are
 trained, tuned, frozen and scored, and what the results do not cover.
 Settings are in `config.yaml`. Numbers come from `make features`,
@@ -234,13 +237,27 @@ window, the improvement over the best baseline, and the following:
 
 - a paired bootstrap of the per-series RMSSE difference against the best
   baseline (10,000 resamples of the 90 series, 95% interval; an interval that
-  includes 0 means no clear improvement);
+  includes 0 means no clear improvement). The bootstrap treats the series as
+  independent. Series in the same store or category share shocks (weather,
+  store traffic, promotions), so the interval may be too narrow;
 - how many series each model wins;
 - run times and the SARIMAX fallback count;
 - permutation importance for both tree models on windows 1-3 (WAPE increase
   when one feature is shuffled across a window's test rows);
-- the 5 best and 5 worst series of the selected model, with causes marked as
-  evidence or speculation.
+- the 5 best and 5 worst series of the selected model (by per-series RMSSE),
+  with WAPE and bias beside RMSSE and causes marked as evidence or
+  speculation. A series is marked **scale-driven** when its RMSSE is at or
+  below the median of all series but its RMSSE on the scale of its last 28
+  days before each window (`evaluation.diagnostics.recent_scale_days`) is
+  above that measure's median: it looks good only because its older history
+  moved much more. Causes of error are offered only for the worst series; a
+  best series is called easy to forecast only when its level is stable and its
+  noise low, never when it is scale-driven.
+
+In Phase 4 the best/worst list was corrected (a worst series was given the
+"easy to forecast" text, and price changes were printed as "0.0 of 12 weeks").
+`make compare-report` rewrote the report from the saved Phase 3 outputs; no
+model was refitted or rescored, and every table except that list is unchanged.
 
 Every model's daily forecasts for all 6 windows are saved for Phase 4
 (`model_forecasts.parquet`).
@@ -289,5 +306,5 @@ Windows 4-6 are not an untouched test set. What was seen before the freeze:
 - **SNAP lift is not a SNAP effect.** The SNAP-day lift seen in FOODS also
   appears in HOBBIES, which SNAP benefits cannot buy. `snap` is a feature, but
   any lift it captures should not be read as caused by SNAP.
-- **Sales are not demand.** Stockouts hide demand (see `docs/data.md`), so
-  forecasts are a lower bound.
+- **Sales are not demand.** Sales may understate demand when stockouts occur
+  (see `docs/data.md`); the forecasts are forecasts of units sold.

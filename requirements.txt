@@ -17,5 +17,6 @@ xgboost>=2.0,<4
 matplotlib>=3.8,<4
 jupyterlab>=4.0,<5
 
-# Testing
+# Testing and the website data contract
 pytest>=8.0,<10
+jsonschema>=4.20,<5   # validates web/public/data against schema.json

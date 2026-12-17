@@ -24,6 +24,12 @@ EVALUATION_OUTPUT_KEYS = (
 SUPPORTED_METRICS = ("wape", "rmsse", "mae", "bias")
 SUPPORTED_RMSSE_AGGREGATIONS = ("mean",)
 SUPPORTED_UNCERTAINTY_SOURCES = ("backtest_residuals",)
+INVENTORY_OUTPUT_KEYS = (
+    "calibration_forecasts", "calibration_errors", "calibration_report", "reporting_forecasts", "coverage",
+    "shift_warning", "simulation_daily", "simulation_series", "simulation_summary", "tradeoff_chart",
+    "inventory_metrics", "inventory_report",
+)
+SUPPORTED_POOL_BY = ("cat_id",)
 MODEL_NAMES = ("seasonal_naive", "weekday_mean_4", "sarimax", "random_forest", "xgboost", "ensemble")
 BASELINE_NAMES = ("seasonal_naive", "weekday_mean_4")
 TUNED_NAMES = ("sarimax", "random_forest", "xgboost")
@@ -158,6 +164,7 @@ class EvaluationConfig:
     bootstrap_resamples: int
     bootstrap_confidence: float
     importance_repeats: int
+    recent_scale_days: int
     outputs: dict[str, str]
 
 
@@ -255,11 +262,63 @@ class MetricsConfig:
 
 
 @dataclass(frozen=True)
+class RollingOriginsConfig:
+    step_days: int
+    leakage_check_origins: tuple[int, ...]
+    time_budget_seconds: int
+
+
+@dataclass(frozen=True)
+class UncertaintyConfig:
+    scale_days: int
+    scale_lag_days: int
+    min_scale: float
+    calibration_end: str
+    interval_levels: tuple[float, ...]
+    pool_by: str
+    quantile_grid: tuple[float, ...]
+    frozen_rules_file: Path
+    frozen_tag: str
+
+    def interval_probs(self) -> dict[float, tuple[float, float]]:
+        """Central interval level -> (lower, upper) quantile probabilities."""
+        return {lv: (round((1 - lv) / 2, 6), round(1 - (1 - lv) / 2, 6)) for lv in self.interval_levels}
+
+
+@dataclass(frozen=True)
+class ShiftWarningConfig:
+    recent_days: int
+    reference_days: int
+    smoothing_units: float
+    target_fire_rate: float
+
+
+@dataclass(frozen=True)
 class InventoryConfig:
     service_level: float
     default_lead_time_days: int
     review_period_days: int
+    max_protection_days: int
     uncertainty_source: str
+    holding_cost_rate_per_year: float
+    lost_sale_cost_rate: float
+    initial_stock_days: int
+    initial_stock_lookback_days: int
+    rounding_tolerance: float
+    service_levels_compared: tuple[float, ...]
+    lead_times_compared: tuple[int, ...]
+    lost_sale_cost_rates_compared: tuple[float, ...]
+    outputs: dict[str, str]
+
+
+@dataclass(frozen=True)
+class ExportConfig:
+    dir: Path
+    schema_file: Path
+    schema_version: str
+    history_days: int
+    browser_lead_time_days: tuple[int, int]
+    decimals: int
 
 
 @dataclass(frozen=True)
@@ -274,7 +333,11 @@ class Config:
     models: ModelsConfig
     metrics: MetricsConfig
     evaluation: EvaluationConfig
+    rolling: RollingOriginsConfig
+    uncertainty: UncertaintyConfig
+    shift_warning: ShiftWarningConfig
     inventory: InventoryConfig
+    export: ExportConfig
 
 
 def _section(raw: dict[str, Any], key: str) -> dict[str, Any]:
@@ -773,7 +836,7 @@ def parse_config(raw: dict[str, Any], root: Path | None = None) -> Config:
     _exact_keys(
         ev,
         ("selection", "bias_flag_threshold", "reporting_windows_open_for", "frozen_selection_file", "frozen_tag",
-         "leakage_check_windows", "bootstrap", "importance", "outputs"),
+         "leakage_check_windows", "bootstrap", "importance", "diagnostics", "outputs"),
         "evaluation",
     )
     sel = _section(ev, "selection")
@@ -817,6 +880,8 @@ def parse_config(raw: dict[str, Any], root: Path | None = None) -> Config:
         raise ConfigError(f"'evaluation.bootstrap.confidence' must be in (0, 1), got {conf!r}")
     imp = _section(ev, "importance")
     _exact_keys(imp, ("n_repeats",), "evaluation.importance")
+    diag = _section(ev, "diagnostics")
+    _exact_keys(diag, ("recent_scale_days",), "evaluation.diagnostics")
     evaluation = EvaluationConfig(
         selection=selection,
         bias_flag_threshold=float(bias_thr),
@@ -827,28 +892,11 @@ def parse_config(raw: dict[str, Any], root: Path | None = None) -> Config:
         bootstrap_resamples=_positive_int(bs["n_resamples"], "evaluation.bootstrap.n_resamples"),
         bootstrap_confidence=float(conf),
         importance_repeats=_positive_int(imp["n_repeats"], "evaluation.importance.n_repeats"),
+        recent_scale_days=_positive_int(diag["recent_scale_days"], "evaluation.diagnostics.recent_scale_days"),
         outputs=dict(outputs),
     )
 
-    inv = _section(raw, "inventory")
-    service_level = _require(inv, "service_level", "inventory")
-    if not isinstance(service_level, (int, float)) or not 0.5 <= float(service_level) < 1.0:
-        raise ConfigError(f"'inventory.service_level' must be in [0.5, 1.0), got {service_level!r}")
-    inventory = InventoryConfig(
-        service_level=float(service_level),
-        default_lead_time_days=_positive_int(
-            _require(inv, "default_lead_time_days", "inventory"), "inventory.default_lead_time_days"
-        ),
-        review_period_days=_positive_int(
-            _require(inv, "review_period_days", "inventory"), "inventory.review_period_days"
-        ),
-        uncertainty_source=_choice(
-            _require(inv, "uncertainty_source", "inventory"),
-            SUPPORTED_UNCERTAINTY_SOURCES,
-            "inventory.uncertainty_source",
-        ),
-    )
-
+    rolling, uncertainty, shift_warning, inventory, export = _parse_phase4(raw, root, forecast)
     return Config(
         project=project,
         paths=paths,
@@ -860,8 +908,157 @@ def parse_config(raw: dict[str, Any], root: Path | None = None) -> Config:
         models=models,
         metrics=metrics,
         evaluation=evaluation,
+        rolling=rolling,
+        uncertainty=uncertainty,
+        shift_warning=shift_warning,
         inventory=inventory,
+        export=export,
     )
+
+
+def _prob(value: Any, name: str, low: float = 0.0, high: float = 1.0) -> float:
+    """A number strictly between low and high."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not low < float(value) < high:
+        raise ConfigError(f"'{name}' must be a number in ({low}, {high}), got {value!r}")
+    return float(value)
+
+
+def _prob_tuple(values: Any, name: str, low: float = 0.0, high: float = 1.0) -> tuple[float, ...]:
+    if not isinstance(values, list) or not values:
+        raise ConfigError(f"'{name}' must be a non-empty list")
+    out = tuple(_prob(v, name, low, high) for v in values)
+    if list(out) != sorted(set(out)):
+        raise ConfigError(f"'{name}' must be strictly increasing, got {values!r}")
+    return out
+
+
+def _resolve(value: Any, root: Path | None, name: str) -> Path:
+    if not isinstance(value, str) or not value:
+        raise ConfigError(f"'{name}' must be a path")
+    path = Path(value)
+    return root / path if root is not None and not path.is_absolute() else path
+
+
+def _parse_phase4(raw: dict[str, Any], root: Path | None, forecast: ForecastConfig) -> tuple[
+        RollingOriginsConfig, UncertaintyConfig, ShiftWarningConfig, InventoryConfig, ExportConfig]:
+    H = forecast.horizon_days
+    ro = _section(raw, "rolling")
+    _exact_keys(ro, ("step_days", "leakage_check_origins", "time_budget_seconds"), "rolling")
+    rolling = RollingOriginsConfig(
+        step_days=_positive_int(ro["step_days"], "rolling.step_days"),
+        leakage_check_origins=_int_tuple(ro["leakage_check_origins"], "rolling.leakage_check_origins"),
+        time_budget_seconds=_positive_int(ro["time_budget_seconds"], "rolling.time_budget_seconds"),
+    )
+
+    un = _section(raw, "uncertainty")
+    _exact_keys(un, ("scale_days", "scale_lag_days", "min_scale", "calibration_end", "interval_levels", "pool_by",
+                     "quantile_grid", "frozen_rules_file", "frozen_tag"), "uncertainty")
+    min_scale = un["min_scale"]
+    if isinstance(min_scale, bool) or not isinstance(min_scale, (int, float)) or float(min_scale) <= 0:
+        raise ConfigError(f"'uncertainty.min_scale' must be a positive number, got {min_scale!r}")
+    try:
+        import datetime as _dt
+
+        _dt.date.fromisoformat(str(un["calibration_end"]))
+    except ValueError as exc:
+        raise ConfigError(f"'uncertainty.calibration_end' must be an ISO date, got {un['calibration_end']!r}") from exc
+    tag = un["frozen_tag"]
+    if not isinstance(tag, str) or not tag or any(ch.isspace() for ch in tag):
+        raise ConfigError(f"'uncertainty.frozen_tag' must be a git tag name, got {tag!r}")
+    uncertainty = UncertaintyConfig(
+        scale_days=_positive_int(un["scale_days"], "uncertainty.scale_days"),
+        scale_lag_days=_positive_int(un["scale_lag_days"], "uncertainty.scale_lag_days"),
+        min_scale=float(min_scale),
+        calibration_end=str(un["calibration_end"]),
+        interval_levels=_prob_tuple(un["interval_levels"], "uncertainty.interval_levels"),
+        pool_by=_choice(un["pool_by"], SUPPORTED_POOL_BY, "uncertainty.pool_by"),
+        quantile_grid=_prob_tuple(un["quantile_grid"], "uncertainty.quantile_grid"),
+        frozen_rules_file=_resolve(un["frozen_rules_file"], root, "uncertainty.frozen_rules_file"),
+        frozen_tag=tag,
+    )
+    needed = {p for pair in uncertainty.interval_probs().values() for p in pair}
+    if not needed <= set(uncertainty.quantile_grid):
+        raise ConfigError(f"'uncertainty.quantile_grid' must contain the interval bounds {sorted(needed)}")
+
+    sw = _section(raw, "shift_warning")
+    _exact_keys(sw, ("recent_days", "reference_days", "smoothing_units", "target_fire_rate"), "shift_warning")
+    smooth = sw["smoothing_units"]
+    if isinstance(smooth, bool) or not isinstance(smooth, (int, float)) or float(smooth) <= 0:
+        raise ConfigError(f"'shift_warning.smoothing_units' must be a positive number, got {smooth!r}")
+    shift_warning = ShiftWarningConfig(
+        recent_days=_positive_int(sw["recent_days"], "shift_warning.recent_days"),
+        reference_days=_positive_int(sw["reference_days"], "shift_warning.reference_days"),
+        smoothing_units=float(smooth),
+        target_fire_rate=_prob(sw["target_fire_rate"], "shift_warning.target_fire_rate"),
+    )
+
+    inv = _section(raw, "inventory")
+    _exact_keys(inv, ("service_level", "default_lead_time_days", "review_period_days", "max_protection_days",
+                      "uncertainty_source", "holding_cost_rate_per_year", "lost_sale_cost_rate", "initial_stock_days",
+                      "initial_stock_lookback_days", "rounding_tolerance", "service_levels_compared",
+                      "lead_times_compared", "lost_sale_cost_rates_compared", "outputs"), "inventory")
+    service_level = _prob(inv["service_level"], "inventory.service_level", 0.5, 1.0)
+    levels = _prob_tuple(inv["service_levels_compared"], "inventory.service_levels_compared", 0.5, 1.0)
+    review = _positive_int(inv["review_period_days"], "inventory.review_period_days")
+    max_prot = _positive_int(inv["max_protection_days"], "inventory.max_protection_days")
+    if max_prot > H:
+        raise ConfigError(f"'inventory.max_protection_days' ({max_prot}) may not exceed the {H}-day forecast horizon")
+    lead = _non_negative_int(inv["default_lead_time_days"], "inventory.default_lead_time_days")
+    leads = tuple(_non_negative_int(v, "inventory.lead_times_compared") for v in inv["lead_times_compared"])
+    for lt in (lead, *leads):
+        if lt + review > max_prot:
+            raise ConfigError(f"Lead time {lt} + review period {review} exceeds max_protection_days {max_prot}")
+    outputs = inv["outputs"]
+    if not isinstance(outputs, dict):
+        raise ConfigError("'inventory.outputs' must map names to file names")
+    _exact_keys(outputs, INVENTORY_OUTPUT_KEYS, "inventory.outputs")
+    tol = inv["rounding_tolerance"]
+    if isinstance(tol, bool) or not isinstance(tol, (int, float)) or not 0 <= float(tol) < 1e-3:
+        raise ConfigError(f"'inventory.rounding_tolerance' must be in [0, 0.001), got {tol!r}")
+    inventory = InventoryConfig(
+        service_level=service_level,
+        default_lead_time_days=lead,
+        review_period_days=review,
+        max_protection_days=max_prot,
+        uncertainty_source=_choice(inv["uncertainty_source"], SUPPORTED_UNCERTAINTY_SOURCES, "inventory.uncertainty_source"),
+        holding_cost_rate_per_year=_prob(inv["holding_cost_rate_per_year"], "inventory.holding_cost_rate_per_year"),
+        lost_sale_cost_rate=_prob(inv["lost_sale_cost_rate"], "inventory.lost_sale_cost_rate", 0.0, 10.0),
+        initial_stock_days=_positive_int(inv["initial_stock_days"], "inventory.initial_stock_days"),
+        initial_stock_lookback_days=_positive_int(inv["initial_stock_lookback_days"], "inventory.initial_stock_lookback_days"),
+        rounding_tolerance=float(tol),
+        service_levels_compared=levels,
+        lead_times_compared=leads,
+        lost_sale_cost_rates_compared=_prob_tuple(inv["lost_sale_cost_rates_compared"],
+                                                  "inventory.lost_sale_cost_rates_compared", 0.0, 10.0),
+        outputs=dict(outputs),
+    )
+    if service_level not in levels:
+        raise ConfigError("'inventory.service_level' must be one of 'inventory.service_levels_compared'")
+    if not set(levels) <= set(uncertainty.quantile_grid):
+        raise ConfigError("'uncertainty.quantile_grid' must contain every compared service level")
+    if lead not in leads:
+        raise ConfigError("'inventory.default_lead_time_days' must be one of 'inventory.lead_times_compared'")
+
+    ex = _section(raw, "export")
+    _exact_keys(ex, ("dir", "schema_file", "schema_version", "history_days", "browser_lead_time_days", "decimals"), "export")
+    blt = ex["browser_lead_time_days"]
+    if not isinstance(blt, list) or len(blt) != 2:
+        raise ConfigError("'export.browser_lead_time_days' must be [min, max]")
+    lo_lt, hi_lt = (_positive_int(v, "export.browser_lead_time_days") for v in blt)
+    if lo_lt > hi_lt or hi_lt + review > max_prot:
+        raise ConfigError(f"'export.browser_lead_time_days' must be increasing and max + review <= {max_prot}")
+    version = ex["schema_version"]
+    if not isinstance(version, str) or len(version.split(".")) != 3:
+        raise ConfigError(f"'export.schema_version' must look like 1.0.0, got {version!r}")
+    export = ExportConfig(
+        dir=_resolve(ex["dir"], root, "export.dir"),
+        schema_file=_resolve(ex["schema_file"], root, "export.schema_file"),
+        schema_version=version,
+        history_days=_positive_int(ex["history_days"], "export.history_days"),
+        browser_lead_time_days=(lo_lt, hi_lt),
+        decimals=_positive_int(ex["decimals"], "export.decimals"),
+    )
+    return rolling, uncertainty, shift_warning, inventory, export
 
 
 def load_config(path: str | Path = "config.yaml") -> Config:

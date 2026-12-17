@@ -22,10 +22,10 @@ import pandas as pd
 from stocksense.config import BASELINE_NAMES, Config, ConfigError, load_config
 from stocksense.data.pipeline import load_panel
 from stocksense.evaluation.backtest import BacktestResult, check_reporting_access, metric_tables, run_backtest, window_scales
-from stocksense.evaluation.diagnostics import explain, series_diagnostics
+from stocksense.evaluation.diagnostics import explain, mark_scale_driven, series_diagnostics
 from stocksense.evaluation.folds import ROLE_REPORTING, ROLE_TUNING, Window, windows_from_config
 from stocksense.evaluation.freeze import FrozenSelectionError, load_verified_frozen
-from stocksense.evaluation.metrics import pair_rmsse, paired_bootstrap, wape
+from stocksense.evaluation.metrics import pair_rmsse, paired_bootstrap, rmsse_scales, wape
 from stocksense.features.build import load_event_dates
 from stocksense.models.ensemble import combine
 from stocksense.models.registry import factory
@@ -152,23 +152,34 @@ def run(cfg: Config) -> dict[str, Any]:
     imp_summary = (imp.groupby(["model", "feature"])["wape_increase"].mean().reset_index()
                    .sort_values(["model", "wape_increase"], ascending=[True, False])) if len(imp) else imp
 
-    # Best and worst series for the selected model on the reporting windows.
-    rep = [w for w in windows if w.role == ROLE_REPORTING]
-    sel_rep = scored[(scored["model"] == selected) & scored["window"].isin([w.number for w in rep])]
-    diag = series_diagnostics(panel, sel_rep, rep[0].origin, cfg.closures.month_days)
-    sel_pairs = pairs[(pairs["model"] == selected) & pairs["window"].isin([w.number for w in rep])]
-    diag["rmsse"] = sel_pairs.groupby("series_id")["rmsse"].mean()
-    n_weeks = (rep[-1].test_end - rep[0].test_start).days // 7 + 1
-    ranked = diag.sort_values("rmsse")
-    extremes = []
-    for label, part in (("best", ranked.head(5)), ("worst", ranked.tail(5).iloc[::-1])):
-        for sid, row in part.iterrows():
-            ev, spec = explain(row, n_weeks)
-            extremes.append({"group": label, "series_id": sid, "rmsse": float(row["rmsse"]), "evidence": ev, "speculation": spec})
-
+    extremes = series_extremes(cfg, panel, scored, windows, frozen["selected_model"], scales)
     return {"frozen": frozen, "scored": scored, "tables": tables, "repro": repro, "bootstrap": boot, "wins": wins,
             "run_times": rt.reset_index(), "wall": wall, "fallback": fallback, "importance": imp, "importance_summary": imp_summary,
             "extremes": extremes, "windows": windows}
+
+
+def series_extremes(cfg: Config, panel: pd.DataFrame, scored: pd.DataFrame, windows: list[Window], selected: str,
+                    scales: pd.DataFrame) -> list[dict[str, Any]]:
+    """Five best and five worst series for the selected model on windows 4-6 (by per-series RMSSE),
+    with WAPE, bias, RMSSE on a recent scale and the scale-driven mark."""
+    rep = [w for w in windows if w.role == ROLE_REPORTING]
+    nums = [w.number for w in rep]
+    sel_rep = scored[(scored["model"] == selected) & scored["window"].isin(nums)]
+    diag = series_diagnostics(panel, sel_rep, rep[0].origin, cfg.closures.month_days)
+    diag["rmsse"] = pair_rmsse(sel_rep, scales).groupby("series_id")["rmsse"].mean()
+    recent = rmsse_scales(panel, {w.number: w.origin for w in rep}, cfg.metrics.rmsse_scale_lag_days,
+                          cfg.closures.month_days, days=cfg.evaluation.recent_scale_days)
+    diag["rmsse_recent"] = pair_rmsse(sel_rep, recent).groupby("series_id")["rmsse"].mean()
+    diag["scale_driven"] = mark_scale_driven(diag)
+    ranked = diag.sort_values("rmsse")
+    out = []
+    for label, part in (("best", ranked.head(5)), ("worst", ranked.tail(5).iloc[::-1])):
+        for sid, row in part.iterrows():
+            ev, spec = explain(row, label, cfg.evaluation.recent_scale_days)
+            out.append({"group": label, "series_id": sid, "rmsse": float(row["rmsse"]), "wape": float(row["wape"]),
+                        "bias": float(row["bias"]), "rmsse_recent": float(row["rmsse_recent"]),
+                        "scale_driven": bool(row["scale_driven"]), "evidence": ev, "speculation": spec})
+    return out
 
 
 def _fmt_metrics(df: pd.DataFrame, label_cols: list[str], extra: list[str] | None = None) -> str:
@@ -191,7 +202,7 @@ def build_report(cfg: Config, res: dict[str, Any]) -> str:
     out = ["# Phase 3 model comparison", "",
            f"Frozen selection (tag `{cfg.evaluation.frozen_tag}`), chosen on windows 1-3 only: **`{fz['selected_model']}`** "
            f"({fz['selection_reason']}). Baseline to beat: `{fz['best_baseline']}`. Windows 4-6 were scored once, after the freeze.", "",
-           "Sales are not demand: stockouts hide demand, so every forecast here is a lower bound.", ""]
+           "Sales may understate demand when stockouts occur: the target is units sold, and M5 has no stock records.", ""]
     for period in PERIOD_WINDOWS:
         out += [f"## {period}", "", _fmt_metrics(srt(t["overall"][t["overall"]["period"] == period], "model"), ["model"], imp_cols), ""]
     out += ["## By window", "", _fmt_metrics(srt(t["by_window"], "window", "model"), ["window", "model"]), ""]
@@ -200,7 +211,8 @@ def build_report(cfg: Config, res: dict[str, Any]) -> str:
         out += [f"## By {key}", "", _fmt_metrics(srt(sub, "period", col, "model"), ["period", col, "model"]), ""]
     out += [f"## Paired bootstrap: per-series RMSSE difference versus `{fz['best_baseline']}`", "",
             f"{cfg.evaluation.bootstrap_resamples:,} resamples of the series; {cfg.evaluation.bootstrap_confidence:.0%} interval. "
-            "Negative = lower RMSSE than the baseline.", "",
+            "Negative = lower RMSSE than the baseline. The bootstrap treats the series as independent; series in the "
+            "same store or category share shocks, so the intervals may be too narrow.", "",
             "| Period | Model | Series | Mean difference | Interval | Clear improvement? |", "|---|---|---|---|---|---|"]
     for period, by_model in res["bootstrap"].items():
         for m, b in by_model.items():
@@ -221,10 +233,18 @@ def build_report(cfg: Config, res: dict[str, Any]) -> str:
     for m in TREE_MODELS:
         top = s[s["model"] == m].head(15)
         out += [f"**{m}**", "", "| Feature | WAPE increase |", "|---|---|"] + [f"| {r.feature} | {r.wape_increase:+.2%} |" for r in top.itertuples()] + [""]
+    rd = cfg.evaluation.recent_scale_days
     out += [f"## Best and worst series for `{fz['selected_model']}` (windows 4-6)", "",
-            "Evidence = computed from the data. Speculation = a possible cause the data cannot confirm.", ""]
+            "Ranked by per-series RMSSE. Evidence = computed from the data. Speculation = a possible cause the data "
+            f"cannot confirm. **Scale-driven** = RMSSE at or below the median of all series, but above the median when "
+            f"the error is scaled by the series' last {rd} days before each window instead of its whole history: "
+            "the series looks good only because it used to move much more.", "",
+            f"| Group | Series | RMSSE | WAPE | Bias | RMSSE, {rd}-day scale | Scale-driven |", "|---|---|---|---|---|---|---|"]
+    out += [f"| {e['group']} | `{e['series_id']}` | {e['rmsse']:.3f} | {e['wape']:.0%} | {e['bias']:+.0%} | "
+            f"{e['rmsse_recent']:.2f} | {'yes' if e['scale_driven'] else ''} |" for e in res["extremes"]]
+    out.append("")
     for e in res["extremes"]:
-        out.append(f"- **{e['group']}** `{e['series_id']}`, RMSSE {e['rmsse']:.3f}. Evidence: {'; '.join(e['evidence'])}. "
+        out.append(f"- **{e['group']}** `{e['series_id']}`. Evidence: {'; '.join(e['evidence'])}. "
                    f"Speculation: {'; '.join(e['speculation'])}.")
     out += ["", "## Reproducibility", "", "Windows 1-3 rerun here versus the frozen tuning scores (mean RMSSE):", "",
             "| Model | Frozen | Rerun | Difference |", "|---|---|---|---|"]
@@ -248,12 +268,42 @@ def write_outputs(cfg: Config, res: dict[str, Any]) -> str:
     return report
 
 
+def rebuild_report(cfg: Config) -> str:
+    """Rewrite the comparison report from the saved Phase 3 outputs, without fitting or scoring any model.
+
+    Only the best/worst list is recomputed (from the saved forecasts); every table
+    is read back from comparison_metrics.json and must be unchanged.
+    """
+    frozen = load_verified_frozen(cfg)
+    o, rd = cfg.evaluation.outputs, cfg.paths.reports_dir
+    saved = json.loads((rd / o["comparison_metrics"]).read_text(encoding="utf-8"))
+    scored = pd.read_parquet(rd / o["model_forecasts"])
+    panel = load_panel(cfg)
+    windows = windows_from_config(cfg, panel["date"].min(), panel["date"].max())
+    scales = window_scales(panel, cfg, windows)
+    res = {"frozen": frozen, "tables": {k: pd.DataFrame(saved[k]) for k in ("by_window", "overall", "category", "store", "bucket")},
+           "repro": saved["reproducibility"], "bootstrap": saved["bootstrap"], "wins": saved["wins"],
+           "run_times": pd.DataFrame(saved["run_times"]), "wall": saved["wall_seconds"], "fallback": saved["sarimax_fallbacks"],
+           "importance_summary": pd.DataFrame(saved["importance_summary"]),
+           "extremes": series_extremes(cfg, panel, scored, windows, frozen["selected_model"], scales)}
+    saved["extremes"] = res["extremes"]
+    (rd / o["comparison_metrics"]).write_text(json.dumps(saved, indent=2, default=str) + "\n", encoding="utf-8")
+    report = build_report(cfg, res)
+    (rd / o["comparison_report"]).write_text(report, encoding="utf-8")
+    return report
+
+
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     try:
-        cfg = load_config(Path(args[0] if args else "config.yaml"))
-        res = run(cfg)
-        report = write_outputs(cfg, res)
+        report_only = "--report-only" in args
+        paths = [a for a in args if a != "--report-only"]
+        cfg = load_config(Path(paths[0] if paths else "config.yaml"))
+        if report_only:
+            report = rebuild_report(cfg)
+        else:
+            res = run(cfg)
+            report = write_outputs(cfg, res)
     except (ConfigError, FileNotFoundError, ValueError, FrozenSelectionError) as exc:
         print(f"Comparison failed: {exc}", file=sys.stderr)
         return 1

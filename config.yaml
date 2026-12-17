@@ -196,6 +196,11 @@ evaluation:
   leakage_check_windows: [1]     # future-sales perturbation check, run for every model
   bootstrap: {n_resamples: 10000, confidence: 0.95}
   importance: {n_repeats: 3}     # permutation importance repeats, tuning windows only
+  diagnostics:
+    # Best/worst list: a series' low RMSSE is marked "scale-driven" when it is
+    # below the median but its RMSSE on the scale of the last N days before the
+    # window would be above that scale's median.
+    recent_scale_days: 28
   outputs:                       # written to reports_dir
     baseline_forecasts: baseline_forecasts.parquet
     baseline_metrics: baseline_metrics.json
@@ -212,10 +217,77 @@ evaluation:
     comparison_report: comparison_report.md
     importance: permutation_importance.csv
 
+# --- Phase 4 -----------------------------------------------------------------
+rolling:
+  # Weekly 28-day forecasts with frozen Phase 3 settings: a new origin every
+  # step_days inside each window (4 per window: 12 in windows 1-3, 12 in 4-6).
+  step_days: 7
+  # Origins (1-based, oldest first, 1-24) re-run on a panel whose sales after
+  # the origin are replaced by random values. <= 12 run in `make calibrate`,
+  # > 12 in `make inventory` (after the phase4-frozen tag).
+  leakage_check_origins: [2, 14]
+  time_budget_seconds: 7200      # stop before forecasting if the estimate exceeds this
+
+uncertainty:
+  # Signed errors (actual - forecast) from the windows 1-3 rolling forecasts,
+  # divided by a per-series scale computed only from data up to each origin:
+  # root mean squared lag-1 difference of the last scale_days observed days.
+  scale_days: 91
+  scale_lag_days: 1
+  min_scale: 0.5                 # floor for a series that barely moves
+  calibration_end: "2016-02-28"  # last actual used for calibration (end of window 3)
+  interval_levels: [0.80, 0.95]  # central daily intervals
+  pool_by: cat_id                # error quantiles are pooled by category (and model)
+  # Quantiles stored for the cumulative error over 1..28 days (service levels
+  # and the interval bounds).
+  quantile_grid: [0.025, 0.05, 0.10, 0.15, 0.20, 0.50, 0.80, 0.85, 0.90, 0.95, 0.975, 0.98]
+  frozen_rules_file: frozen/phase4_rules.json   # tracked in git
+  frozen_tag: phase4-frozen
+
+shift_warning:
+  # Flag when the mean of the last recent_days differs sharply from the mean
+  # of the reference_days before them: |log((recent + c) / (reference + c))|
+  # above a threshold. The threshold is the (1 - target_fire_rate) quantile of
+  # that statistic over the windows 1-3 origins. It never changes a forecast.
+  recent_days: 28
+  reference_days: 91
+  smoothing_units: 1.0           # c above
+  target_fire_rate: 0.10
+
 inventory:
-  service_level: 0.95            # target probability of no stockout per cycle
+  service_level: 0.95            # cycle service level for the safety stock
   default_lead_time_days: 7
   review_period_days: 7
+  max_protection_days: 28        # lead time + review period may not exceed the forecast horizon
   # Demand uncertainty comes from backtest residuals in the tuning windows,
   # never from the reporting windows, and not from an assumed value.
   uncertainty_source: backtest_residuals
+  holding_cost_rate_per_year: 0.25   # of the unit price, on end-of-day stock
+  lost_sale_cost_rate: 0.30          # of the unit price, per unit of unmet demand
+  initial_stock_days: 14             # starting stock = 14 x mean daily sales ...
+  initial_stock_lookback_days: 28    # ... of the last 28 known days
+  rounding_tolerance: 1.0e-9         # order quantities are rounded up; values within this of an integer are not
+  service_levels_compared: [0.80, 0.85, 0.90, 0.95, 0.98]
+  lead_times_compared: [3, 7, 14]
+  lost_sale_cost_rates_compared: [0.15, 0.30, 0.50]
+  outputs:                           # written to reports_dir
+    calibration_forecasts: rolling_forecasts_tuning.parquet
+    calibration_errors: calibration_errors.parquet
+    calibration_report: calibration_report.md
+    reporting_forecasts: rolling_forecasts_reporting.parquet
+    coverage: interval_coverage.csv
+    shift_warning: shift_warning.csv
+    simulation_daily: simulation_daily.parquet
+    simulation_series: simulation_series.csv
+    simulation_summary: simulation_summary.csv
+    tradeoff_chart: tradeoff_fill_rate_vs_stock.png
+    inventory_metrics: inventory_metrics.json
+    inventory_report: inventory_report.md
+
+export:
+  dir: web/public/data
+  schema_file: web/public/data/schema.json
+  schema_version: "1.0.0"
+  history_days: 56                   # recent daily sales per series
+  browser_lead_time_days: [1, 21]    # the browser may recalculate orders for any lead time in this range
+  decimals: 3

@@ -61,13 +61,19 @@ def rmsse_scales(
     origins: dict[int, pd.Timestamp],
     lag: int,
     closure_month_days: tuple[str, ...],
+    days: int | None = None,
 ) -> pd.DataFrame:
-    """Scale per (series_id, window) from that window's training data only."""
+    """Scale per (series_id, window) from that window's training data only.
+
+    With `days`, only the last `days` days up to the origin are used (a recent scale).
+    """
     df = panel.sort_values(["series_id", "date"])
     y = observed_sales(df, closure_month_days)  # NaN before launch and on closures
     rows = []
     for window, origin in origins.items():
         mask = (df["date"] <= origin).to_numpy()
+        if days is not None:
+            mask &= (df["date"] > origin - pd.Timedelta(days=days)).to_numpy()
         for sid, vals in y[mask].groupby(df.loc[mask, "series_id"].to_numpy(), sort=False):
             rows.append((str(sid), window, rmsse_scale(vals.to_numpy(), lag)))
     return pd.DataFrame(rows, columns=["series_id", "window", "scale"])

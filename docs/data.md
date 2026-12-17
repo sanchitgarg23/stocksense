@@ -155,7 +155,7 @@ mismatch fails the command. The expected values are fixed in
 
 ## Sales are not demand
 
-The target is **units sold**, which is a lower bound on demand, not demand itself.
+The target is **units sold**, not demand: sales may understate demand when stockouts occur.
 
 - **Stockouts hide demand.** An empty shelf records zero or reduced sales even
   when customers wanted the item. In this data, "nobody wanted it" and "it

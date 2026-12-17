@@ -38,29 +38,34 @@ def series_diagnostics(panel: pd.DataFrame, scored: pd.DataFrame, first_origin: 
                        closures: tuple[str, ...], level_days: int = 28) -> pd.DataFrame:
     """Facts per series over the scored windows, to explain its error.
 
+    - wape, bias: over all scored days; bias = (sum forecast - sum actual) / sum actual.
     - level_change: mean actual in the scored windows / mean observed sales in
       the `level_days` days up to `first_origin` (the first scored window's
       origin), minus 1.
     - zero_share: share of scored days with zero sales.
-    - bias: (sum forecast - sum actual) / sum actual.
-    - price_weeks_changed: weeks in the scored windows whose price differs
-      from the week before.
+    - price_changes / price_weeks: Walmart weeks overlapping the scored days
+      whose price differs from the week before, out of those weeks.
     - cv_before: coefficient of variation of daily sales in the 90 days up to
       first_origin (noise level).
     """
     import numpy as np
 
     y = observed_sales(panel, closures)
-    df = panel.assign(y=y.to_numpy())
+    df = panel.assign(y=y.to_numpy(), series_id=panel["series_id"].astype(str))
     before = df[(df["date"] <= first_origin) & (df["date"] > first_origin - pd.Timedelta(days=level_days))]
     before90 = df[(df["date"] <= first_origin) & (df["date"] > first_origin - pd.Timedelta(days=90))]
     span = df[(df["date"] > first_origin) & (df["date"] <= scored["date"].max())]
-    weekly_price = span.groupby(["series_id", "wm_yr_wk"])["sell_price"].first()
+    weeks = sorted(span["wm_yr_wk"].unique())
+    prev_week = df.loc[df["wm_yr_wk"] < weeks[0], "wm_yr_wk"].max() if len(weeks) else None
+    with_prev = df[df["wm_yr_wk"].isin(weeks + ([prev_week] if pd.notna(prev_week) else []))]
+    weekly_price = with_prev.groupby(["series_id", "wm_yr_wk"])["sell_price"].first()
     price_changes = weekly_price.groupby(level=0).apply(lambda s: int((s.diff().abs() > 1e-9).sum()))
-    g = scored.groupby("series_id")
+    g = scored.assign(series_id=scored["series_id"].astype(str)).groupby("series_id")
     out = pd.DataFrame({
         "actual_mean": g["actual"].mean(),
         "zero_share": g["actual"].apply(lambda s: float((s == 0).mean())),
+        "wape": g.apply(lambda d: (d["actual"] - d["forecast"]).abs().sum() / d["actual"].sum() if d["actual"].sum() > 0 else np.nan,
+                        include_groups=False),
         "bias": g.apply(lambda d: (d["forecast"].sum() - d["actual"].sum()) / d["actual"].sum() if d["actual"].sum() > 0 else np.nan,
                         include_groups=False),
     })
@@ -68,29 +73,58 @@ def series_diagnostics(panel: pd.DataFrame, scored: pd.DataFrame, first_origin: 
     out["level_change"] = out["actual_mean"] / out["level_before"] - 1
     sd = before90.groupby("series_id")["y"].agg(["mean", "std"])
     out["cv_before"] = (sd["std"] / sd["mean"]).reindex(out.index)
-    out["price_weeks_changed"] = price_changes.reindex(out.index).fillna(0).astype(int)
+    out["price_changes"] = price_changes.reindex(out.index).fillna(0).astype(int)
+    out["price_weeks"] = len(weeks)
     return out
 
 
-def explain(row: pd.Series, n_weeks: int) -> tuple[list[str], list[str]]:
-    """Evidence (computed facts) and speculation (possible causes the data cannot confirm) for one series."""
-    ev = [
+def mark_scale_driven(diag: pd.DataFrame) -> pd.Series:
+    """True where RMSSE is at or below the median of all series, but the RMSSE on the
+    recent scale (`rmsse_recent`) is above that measure's median: the series looks
+    good only because its older history moved much more than it does now."""
+    return (diag["rmsse"] <= diag["rmsse"].median()) & (diag["rmsse_recent"] > diag["rmsse_recent"].median())
+
+
+def _causes(row: pd.Series) -> list[str]:
+    causes = []
+    if abs(row["level_change"]) >= 0.25:
+        causes.append("a level shift (promotion, display, assortment or stock change); M5 has no data to tell which")
+    if row["zero_share"] >= 0.2:
+        causes.append("intermittent sales or stockouts; M5 cannot separate the two")
+    if row["price_changes"] > 0 and abs(row["level_change"]) >= 0.25:
+        causes.append("a response to the price changes in the window")
+    if row["cv_before"] >= 0.8:
+        causes.append("high day-to-day noise that no model here can predict")
+    return causes
+
+
+def explain(row: pd.Series, group: str, recent_days: int) -> tuple[list[str], list[str]]:
+    """Evidence (computed facts) and speculation (possible causes the data cannot confirm) for one series.
+
+    `group` is "best" or "worst". Causes of error are offered only for the worst
+    series; a best series is called easy to forecast only when its level is
+    stable and its noise low, and never when its low RMSSE is scale-driven.
+    """
+    ev = []
+    if bool(row.get("scale_driven", False)):
+        ev.append(f"low RMSSE only from a large historical scale: on the scale of the last {recent_days} days before "
+                  f"each window its RMSSE is {row['rmsse_recent']:.2f}")
+    ev += [
+        f"WAPE {row['wape']:.0%}",
         f"bias {row['bias']:+.0%}",
         f"sales {row['level_change']:+.0%} versus the 28 days before the first window",
         f"{row['zero_share']:.0%} zero-sales days",
         f"daily-sales CV {row['cv_before']:.2f} in the 90 days before",
-        f"price changed in {row['price_weeks_changed']} of {n_weeks} weeks",
+        f"price changed in {int(row['price_changes'])} of the {int(row['price_weeks'])} Walmart weeks "
+        "overlapping these windows (each compared with the week before)",
     ]
-    spec = []
-    if abs(row["level_change"]) >= 0.25:
-        spec.append("a level shift (promotion, display, assortment or stock change); M5 has no data to tell which")
-    if row["zero_share"] >= 0.2:
-        spec.append("intermittent sales or stockouts; M5 cannot separate the two")
-    if row["price_weeks_changed"] > 0 and abs(row["level_change"]) >= 0.25:
-        spec.append("a response to the price changes in the window")
-    if row["cv_before"] >= 0.8:
-        spec.append("high day-to-day noise that no model here can predict")
-    if not spec:
-        spec.append("stable level and low noise make the weekly pattern easy to repeat" if abs(row["level_change"]) < 0.1
-                    else "none clear from the computed facts")
+    causes = _causes(row)
+    if group == "worst":
+        spec = causes or ["none clear from the computed facts"]
+    elif bool(row.get("scale_driven", False)):
+        spec = causes or ["none clear from the computed facts"]
+    elif not causes and abs(row["level_change"]) < 0.1:
+        spec = ["stable level and low noise make the weekly pattern easy to repeat"]
+    else:
+        spec = ["none clear from the computed facts"]
     return ev, spec

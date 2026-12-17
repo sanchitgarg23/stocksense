@@ -6,7 +6,7 @@ PY := $(VENV)/bin/python
 PIP := $(VENV)/bin/pip
 
 .DEFAULT_GOAL := help
-.PHONY: help setup test check-config download data check-data verify-data eda all-data features baseline train compare clean clean-outputs
+.PHONY: help setup test test-web check-config download data check-data verify-data eda all-data features baseline train compare compare-report calibrate inventory export clean clean-outputs
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -57,6 +57,21 @@ train: ## Tune every model on windows 1-3, select, write the frozen selection (n
 compare: ## Run every frozen model on all 6 windows and analyse (needs the tagged frozen selection)
 	$(PY) -m stocksense.evaluation.compare config.yaml
 
+compare-report: ## Rewrite the Phase 3 comparison report from saved outputs (no model is refitted or rescored)
+	$(PY) -m stocksense.evaluation.compare config.yaml --report-only
+
+calibrate: ## Phase 4: time check, weekly forecasts on windows 1-3, interval quantiles + shift threshold -> frozen/phase4_rules.json
+	$(PY) -m stocksense.inventory.calibrate config.yaml
+
+inventory: ## Phase 4, after the phase4-frozen tag: windows 4-6 forecasts, interval coverage, shift warning, inventory simulation
+	$(PY) -m stocksense.inventory.run config.yaml
+
+export: ## Refit the selected model on all data, forecast 28 days, write web/public/data/*.json (schema-checked)
+	$(PY) -m stocksense.export.web config.yaml
+
+test-web: ## Run the browser formula tests (needs bun)
+	bun test web/src
+
 clean: ## Remove caches and build files
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +
 	rm -rf .pytest_cache build dist src/*.egg-info
@@ -65,7 +80,4 @@ clean-outputs: ## Remove generated data, models and reports (keeps raw data)
 	find data/interim data/processed artifacts -type f ! -name .gitkeep -delete
 
 # --- Added in later phases ---------------------------------------------------
-# forecast:  fit on all data, forecast the next 28 days
-# reorder:   turn forecasts into reorder recommendations
-# export:    write JSON to web/public/data
 # web-dev / web-build: Next.js dev server / static export

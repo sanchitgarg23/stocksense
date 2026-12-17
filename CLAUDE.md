@@ -31,7 +31,7 @@ forecasts into reorder recommendations.
 ## Data caveat: sales are not demand
 
 The target is units sold. Stockouts hide demand and M5 has no inventory
-records, so forecasts are a lower bound on demand. Say so wherever forecasts
+records: sales may understate demand when stockouts occur. Say so wherever forecasts
 or reorder quantities are shown. Details: `docs/data.md`.
 
 ## Models and metrics
@@ -45,6 +45,13 @@ or reorder quantities are shown. Details: `docs/data.md`.
 - Selection is frozen from windows 1-3 in `frozen/phase3_selection.json`,
   committed and tagged `phase3-frozen`. Never edit that file or retune after
   seeing windows 4-6; `make compare` refuses a changed or untagged file.
+- Phase 4 rules (interval quantiles, shift threshold, every inventory
+  setting) are frozen from windows 1-3 in `frozen/phase4_rules.json`,
+  committed and tagged `phase4-frozen`. `make inventory` and `make export`
+  refuse a changed or untagged file, or config settings that differ from it.
+  Details: `docs/inventory.md`.
+- Stock, order and cost values are simulated; mark them so everywhere. Keep
+  the real M5 IDs; never invent product names.
 - Primary metrics: WAPE and RMSSE. Secondary: MAE and bias. RMSSE scale comes
   from each window's training data only, after launch. Definitions and the
   selection rule: `docs/modelling.md`.
@@ -73,7 +80,11 @@ or reorder quantities are shown. Details: `docs/data.md`.
   model uses only data up to the day before it starts. Window dates come from
   `stocksense.evaluation.folds`, the single definition.
 - Series selection ranks items only on data before window 1.
-- Inventory uncertainty comes from tuning-window residuals only.
+- Inventory uncertainty comes from tuning-window residuals only: rolling
+  forecasts at the 12 windows 1-3 origins, on days up to 2016-02-28. Daily
+  and cumulative (1-28 day) error quantiles are computed separately; daily
+  bounds are never summed. Origins in windows 4-6 run only after the
+  phase4-frozen tag.
 - Pre-launch days have `units_sold = NaN` and `status = not_launched`; never
   treat them as zeros.
 
@@ -90,17 +101,20 @@ src/stocksense/
   features/             leakage-safe features
   models/               seasonal naive, SARIMAX, Random Forest, XGBoost
   evaluation/           backtesting and metrics
-  inventory/            reorder points and order quantities
-  export/               JSON for the frontend
+  inventory/            intervals, shift warning, reorder policy, simulation, Phase 4 freeze
+  export/               JSON for the frontend (schema-checked)
 tests/                  pytest suite (m5_synthetic.py = M5-format fixture)
 docs/data.md            dataset, schema, validation, backtest windows, caveats
 docs/modelling.md       buckets, features, closures, models, metrics, selection, freeze, limits
-frozen/                 phase3_selection.json: the frozen Phase 3 selection (tracked)
+docs/inventory.md       rolling forecasts, intervals, shift warning, reorder policy, simulation, export
+frozen/                 phase3_selection.json and phase4_rules.json (tracked, tagged)
 scripts/                thin CLIs (download_data, check_real_output, verify_real_data)
 data/{raw,interim,processed}/   data (git-ignored)
 artifacts/{models,reports}/     run outputs (git-ignored)
 notebooks/              exploration only
 web/                    Next.js static site; reads web/public/data/*.json
+  public/data/schema.json   JSON schema for the exported files
+  src/lib/                  types.ts, reorder.ts (browser formulas), reorder_cases.json (shared cases)
 ```
 
 ## Commands
@@ -118,4 +132,9 @@ web/                    Next.js static site; reads web/public/data/*.json
 - `make baseline` — seasonal-naive baseline through all 6 windows
 - `make train` — tune every model on windows 1-3, select, write the frozen selection
 - `make compare` — after the tag: run every frozen model on all 6 windows and analyse
+- `make compare-report` — rewrite the comparison report from saved outputs (no refit)
+- `make calibrate` — Phase 4 time check, windows 1-3 weekly forecasts, quantiles → frozen/phase4_rules.json
+- `make inventory` — after the phase4-frozen tag: windows 4-6 coverage, shift warning, simulation
+- `make export` — refit the selected model on all data, write web/public/data/*.json
+- `make test-web` — browser formula tests (bun)
 - `make help` — list all targets

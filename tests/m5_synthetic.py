@@ -45,9 +45,11 @@ def _snap_days(state: str) -> range:
     return {"CA": range(1, 11), "TX": range(3, 13), "WI": range(5, 15)}[state]
 
 
-def make_calendar() -> pd.DataFrame:
-    dates = pd.date_range(START, periods=N_DAYS, freq="D")
-    week_index = np.arange(N_DAYS) // 7
+def make_calendar(future_days: int = 0) -> pd.DataFrame:
+    """Calendar for the sales days, plus `future_days` more (M5's calendar runs 28 days past its sales)."""
+    n = N_DAYS + future_days
+    dates = pd.date_range(START, periods=n, freq="D")
+    week_index = np.arange(n) // 7
     cal = pd.DataFrame(
         {
             "date": dates.strftime("%Y-%m-%d"),
@@ -56,11 +58,11 @@ def make_calendar() -> pd.DataFrame:
             "wday": ((dates.dayofweek + 2) % 7) + 1,  # Saturday = 1
             "month": dates.month,
             "year": dates.year,
-            "d": [f"d_{i + 1}" for i in range(N_DAYS)],
-            "event_name_1": pd.Series([None] * N_DAYS, dtype=object),
-            "event_type_1": pd.Series([None] * N_DAYS, dtype=object),
-            "event_name_2": pd.Series([None] * N_DAYS, dtype=object),
-            "event_type_2": pd.Series([None] * N_DAYS, dtype=object),
+            "d": [f"d_{i + 1}" for i in range(n)],
+            "event_name_1": pd.Series([None] * n, dtype=object),
+            "event_type_1": pd.Series([None] * n, dtype=object),
+            "event_name_2": pd.Series([None] * n, dtype=object),
+            "event_type_2": pd.Series([None] * n, dtype=object),
         }
     )
     md = dates.strftime("%m-%d")
@@ -93,9 +95,11 @@ def is_discount_week(week_index: int) -> bool:
     return week_index % 10 == 5
 
 
-def make_tables(seed: int = 0) -> dict[str, pd.DataFrame]:
+def make_tables(seed: int = 0, future_days: int = 0) -> dict[str, pd.DataFrame]:
+    """Sales for N_DAYS days; calendar and prices for `future_days` more."""
     rng = np.random.default_rng(seed)
-    cal = make_calendar()
+    full_cal = make_calendar(future_days)
+    cal = full_cal.iloc[:N_DAYS]
     dates = pd.to_datetime(cal["date"])
     week_index = np.arange(N_DAYS) // 7
     weekend = dates.dt.dayofweek.isin([5, 6]).to_numpy()
@@ -134,7 +138,7 @@ def make_tables(seed: int = 0) -> dict[str, pd.DataFrame]:
             row.update({f"d_{i + 1}": int(u) for i, u in enumerate(units)})
             sales_rows.append(row)
 
-            for w in range(week_index.max() + 1):
+            for w in range((N_DAYS + future_days - 1) // 7 + 1):
                 if (store, item) == LATE_LAUNCH and w < LAUNCH_INDEX // 7:
                     continue
                 if (store, item) == PRICE_GAP and w in GAP_WEEKS:
@@ -146,7 +150,7 @@ def make_tables(seed: int = 0) -> dict[str, pd.DataFrame]:
 
     return {
         "sales_train_evaluation.csv": pd.DataFrame(sales_rows),
-        "calendar.csv": cal,
+        "calendar.csv": full_cal,
         "sell_prices.csv": pd.DataFrame(price_rows),
     }
 
