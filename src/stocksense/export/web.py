@@ -35,7 +35,7 @@ from stocksense.evaluation.metrics import pair_rmsse
 from stocksense.evaluation.rolling import Origin
 from stocksense.features.build import load_event_dates
 from stocksense.inventory.freeze import load_verified_rules
-from stocksense.inventory.policy import recommend, stockout_date
+from stocksense.inventory.policy import arrival_days, recommend, stockout_date
 from stocksense.inventory.shift import apply_flag, shift_stats
 from stocksense.inventory.uncertainty import add_daily_intervals, error_scales
 from stocksense.models.registry import factory
@@ -89,6 +89,29 @@ def _per_series_backtest(cfg: Config, panel: pd.DataFrame, models: tuple[str, ..
     return out
 
 
+def _events(cfg: Config, start: pd.Timestamp, end: pd.Timestamp) -> list[dict[str, str]]:
+    """Named calendar events (M5 calendar) between start and end, for the website charts."""
+    cal = pd.read_csv(cfg.paths.raw_dir / cfg.data.m5.calendar_file,
+                      usecols=["date", "event_name_1", "event_type_1", "event_name_2", "event_type_2"], parse_dates=["date"])
+    cal = cal[(cal["date"] >= start) & (cal["date"] <= end)]
+    out = []
+    for r in cal.itertuples(index=False):
+        for name, kind in ((r.event_name_1, r.event_type_1), (r.event_name_2, r.event_type_2)):
+            if isinstance(name, str):
+                out.append({"date": r.date.date().isoformat(), "name": name, "type": str(kind)})
+    return out
+
+
+STATUS_RULES = {
+    "critical": "Forecast demand uses up the stock (on hand plus stock on order, from its arrival day) "
+                "before an order placed now would arrive.",
+    "at_risk": "Not critical, but the upper cumulative demand bound at the status bound level would use up the stock "
+               "before an order placed now would arrive.",
+    "order": "Neither, but the recommended order is above 0.",
+    "healthy": "No order needed.",
+}
+
+
 def build(cfg: Config) -> dict[str, Any]:
     frozen = load_verified_frozen(cfg)
     rules = load_verified_rules(cfg)
@@ -124,6 +147,7 @@ def build(cfg: Config) -> dict[str, Any]:
     version = f"{cfg.export.schema_version}+{_git_commit(cfg.evaluation.frozen_selection_file.parent)}"
     head = {"schema_version": cfg.export.schema_version, "data_version": version}
     lt_default, sl_default = inv.default_lead_time_days, inv.service_level
+    bound_level = cfg.export.status_bound_level
 
     series_files: dict[str, dict[str, Any]] = {}
     overview_rows = []
@@ -138,9 +162,10 @@ def build(cfg: Config) -> dict[str, Any]:
         cumulative = _rl(np.cumsum(daily), d)
         scale = _r(float(scales.loc[scales["series_id"] == sid, "scale"].iloc[0]), d)
         state = end_state[sid]
-        on_order = sum(p["quantity"] for p in state["pipeline"])
-        rec = recommend(daily, cumulative, cum_q[row.cat_id], sl_default, scale, state["on_hand"], on_order, lt_default,
-                        inv.review_period_days, inv.max_protection_days, inv.rounding_tolerance)
+        pipeline = [{"quantity": int(p["quantity"]), "arrives": p["arrives"]} for p in state["pipeline"]]
+        on_order = sum(p["quantity"] for p in pipeline)
+        rec = recommend(cumulative, cum_q[row.cat_id], sl_default, scale, state["on_hand"], arrival_days(last, pipeline),
+                        lt_default, inv.review_period_days, inv.max_protection_days, inv.rounding_tolerance, bound_level)
         so = stockout_date(last, int(rec["days_of_stock"]), H)
         h = hist[hist["series_id"] == sid].sort_values("date")
         price_now = price_first[sid]
@@ -155,11 +180,13 @@ def build(cfg: Config) -> dict[str, Any]:
                             **{k: _rl(f[k], d) for k in ("lower_80", "upper_80", "lower_95", "upper_95")}},
                "scale": scale,
                "stock": {"simulated": True, "as_of": last.date().isoformat(), "on_hand": int(state["on_hand"]),
-                         "on_order": [{"quantity": int(p["quantity"]), "arrives": p["arrives"]} for p in state["pipeline"]]},
+                         "on_order": pipeline},
                "recommendation": {"simulated": True, "lead_time_days": lt_default, "service_level": sl_default,
                                   "protection_days": int(rec["protection_days"]), "cum_forecast": rec["cum_forecast"],
                                   "cum_quantile": rec["cum_quantile"], "order_up_to": _r(rec["order_up_to"], 6),
                                   "order_quantity": int(rec["order_quantity"]), "days_of_stock": int(rec["days_of_stock"]),
+                                  "days_of_stock_bound": int(rec["days_of_stock_bound"]), "bound_level": bound_level,
+                                  "arrival_day": int(rec["arrival_day"]), "status": rec["status"],
                                   "stockout_date": so.date().isoformat() if so is not None else None},
                "shift_warning": {"flagged": bool(sh["flagged"]), "recent_mean": _r(sh["recent_mean"], d),
                                  "reference_mean": _r(sh["reference_mean"], d), "log_ratio": _r(sh["log_ratio"], d),
@@ -171,6 +198,8 @@ def build(cfg: Config) -> dict[str, Any]:
             "mean_daily_sales_28d": _r(h["units_sold"].tail(28).mean(), d), "forecast_28d": cumulative[-1],
             "on_hand": doc["stock"]["on_hand"], "on_order": int(on_order), "order_quantity": doc["recommendation"]["order_quantity"],
             "days_of_stock": doc["recommendation"]["days_of_stock"], "stockout_date": doc["recommendation"]["stockout_date"],
+            "days_of_stock_bound": doc["recommendation"]["days_of_stock_bound"], "status": rec["status"],
+            "on_order_arrivals": pipeline, "cumulative": cumulative, "scale": scale,
             "shift_flagged": doc["shift_warning"]["flagged"]})
 
     metadata = {
@@ -183,15 +212,24 @@ def build(cfg: Config) -> dict[str, Any]:
                    "lead_time_range_days": list(cfg.export.browser_lead_time_days), "default_service_level": sl_default,
                    "service_levels": list(inv.service_levels_compared), "max_protection_days": inv.max_protection_days,
                    "rounding_tolerance": inv.rounding_tolerance, "holding_cost_rate_per_year": inv.holding_cost_rate_per_year,
-                   "lost_sale_cost_rate": inv.lost_sale_cost_rate},
+                   "lost_sale_cost_rate": inv.lost_sale_cost_rate, "status_bound_level": bound_level,
+                   "status_rules": dict(STATUS_RULES)},
         "uncertainty": {"model": selected, "pool_by": pool, "scale_days": cfg.uncertainty.scale_days,
                         "interval_levels": list(cfg.uncertainty.interval_levels), "calibration_end": cfg.uncertainty.calibration_end,
                         "cumulative_quantiles": cum_q},
         "files": {"overview": "overview.json", "model_comparison": "model_comparison.json", "inventory": "inventory.json",
                   "series": "series/{series_id}.json", "schema": "schema.json"},
         "simulated_fields": ["stock.on_hand", "stock.on_order", "recommendation", "inventory.json"],
+        "backtest": {"windows": [{"number": w.number, "role": w.role, "origin": w.origin.date().isoformat(),
+                                  "start": w.test_start.date().isoformat(), "end": w.test_end.date().isoformat()}
+                                 for w in windows_from_config(cfg, panel["date"].min(), last)],
+                     "rolling_step_days": cfg.rolling.step_days, "calibration_end": cfg.uncertainty.calibration_end,
+                     "simulation": {"start": inv_metrics["simulation"]["start_date"], "end": inv_metrics["simulation"]["end_date"]}},
+        "events": _events(cfg, hist_start, last + pd.Timedelta(days=H)),
     }
-    overview = {**head, "as_of": last.date().isoformat(), "simulated_stock": True, "series": overview_rows}
+    counts = {k: sum(r["status"] == k for r in overview_rows) for k in STATUS_RULES}
+    overview = {**head, "as_of": last.date().isoformat(), "simulated_stock": True, "status_counts": counts,
+                "series": overview_rows}
 
     pick = lambda rows, **kw: [r for r in rows if all(r.get(k) == v for k, v in kw.items())]  # noqa: E731
     keep = ("wape", "rmsse", "mae", "bias")
@@ -228,6 +266,9 @@ def build(cfg: Config) -> dict[str, Any]:
                                         **{k: _r(r[k], d) for k in ("holding_cost", "lost_sale_cost", "total_cost")}}
                                        for r in sim["cost_sensitivity"]],
         "cost_bootstrap": {k: (_r(v, 4) if isinstance(v, float) else v) for k, v in sim["cost_bootstrap"].items()},
+        "cost_bootstrap_by_lost_sale_rate": [
+            {"lost_sale_cost_rate": float(rate), **{k: (_r(v, 4) if isinstance(v, float) else v) for k, v in b.items()}}
+            for rate, b in sorted(sim["cost_bootstrap_by_lost_sale_rate"].items(), key=lambda kv: float(kv[0]))],
     }
     return {"metadata": metadata, "overview": overview, "model_comparison": model_comparison, "inventory": inventory,
             "series": series_files, "fit_seconds": fit_s, "predict_seconds": pred_s}

@@ -1,0 +1,151 @@
+@import "tailwindcss";
+
+/*
+ * StockSense design tokens. A calm stock ledger: one paper surface, ink,
+ * thin rules, one green for actions and the selected model. Amber and red
+ * are reserved for the At risk and Critical statuses.
+ * Dark mode has its own values (not an inversion): a deep green-black
+ * paper, softened ink, and lighter accents tuned for contrast on it.
+ */
+:root {
+  color-scheme: light;
+  --paper: #f7f8f6;
+  --surface: #ffffff;
+  --ink: #16211d;
+  --ink-2: #4b5752;
+  --rule: #d9ded9;
+  --rule-strong: #b3bcb6;
+  --track: #e6eae6;
+  --primary: #0f6b4f;
+  --on-primary: #ffffff;
+  --primary-soft: #e3efe9;
+  --at-risk: #b86e00;
+  --critical: #b3372b;
+  --chart-baseline: #4a5fa6;
+  --chart-other: #76807b;
+  --focus: #0f6b4f;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0f1513;
+  --surface: #151d1a;
+  --ink: #e4eae6;
+  --ink-2: #a3b0aa;
+  --rule: #26302c;
+  --rule-strong: #3f4b46;
+  --track: #1e2724;
+  --primary: #3daa83;
+  --on-primary: #08110d;
+  --primary-soft: #173128;
+  --at-risk: #e39b3b;
+  --critical: #f07a6c;
+  --chart-baseline: #7e90e6;
+  --chart-other: #6e7873;
+  --focus: #5cc29c;
+}
+
+/* Without JavaScript, follow the system setting. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --paper: #0f1513;
+    --surface: #151d1a;
+    --ink: #e4eae6;
+    --ink-2: #a3b0aa;
+    --rule: #26302c;
+    --rule-strong: #3f4b46;
+    --track: #1e2724;
+    --primary: #3daa83;
+    --on-primary: #08110d;
+    --primary-soft: #173128;
+    --at-risk: #e39b3b;
+    --critical: #f07a6c;
+    --chart-baseline: #7e90e6;
+    --chart-other: #6e7873;
+    --focus: #5cc29c;
+  }
+}
+
+@theme inline {
+  --font-sans: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
+  --color-track: var(--track);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-primary-soft: var(--primary-soft);
+  --color-at-risk: var(--at-risk);
+  --color-critical: var(--critical);
+}
+
+/* Exactly five text sizes. */
+@theme {
+  --text-*: initial;
+  --text-xs: 0.78125rem;
+  --text-xs--line-height: 1.1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.3rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.55rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.875rem;
+  --text-xl--line-height: 2.25rem;
+}
+
+html {
+  background: var(--paper);
+  color: var(--ink);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  overflow-x: hidden;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+::selection {
+  background: var(--primary-soft);
+}
+
+/* Motion only explains a change; none for people who ask for less. */
+.motion-explain {
+  transition-property: width, left, transform, opacity, background-color;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-explain,
+  .motion-explain * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+.link {
+  color: var(--primary);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.link:hover {
+  text-decoration-thickness: 2px;
+}

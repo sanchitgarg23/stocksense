@@ -287,7 +287,8 @@ inventory:
 export:
   dir: web/public/data
   schema_file: web/public/data/schema.json
-  schema_version: "1.0.0"
+  schema_version: "1.1.0"   # 1.1.0: stock status, runway counts stock on order
   history_days: 56                   # recent daily sales per series
   browser_lead_time_days: [1, 21]    # the browser may recalculate orders for any lead time in this range
   decimals: 3
+  status_bound_level: 0.95           # "At risk": the runway under this cumulative demand bound is shorter than the lead time

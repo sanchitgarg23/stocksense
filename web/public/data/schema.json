@@ -175,6 +175,39 @@
       },
       "lost_sale_cost_rate": {
        "type": "number"
+      },
+      "status_bound_level": {
+       "type": "number",
+       "exclusiveMinimum": 0,
+       "exclusiveMaximum": 1
+      },
+      "status_rules": {
+       "type": "object",
+       "properties": {
+        "critical": {
+         "type": "string",
+         "minLength": 1
+        },
+        "at_risk": {
+         "type": "string",
+         "minLength": 1
+        },
+        "order": {
+         "type": "string",
+         "minLength": 1
+        },
+        "healthy": {
+         "type": "string",
+         "minLength": 1
+        }
+       },
+       "required": [
+        "at_risk",
+        "critical",
+        "healthy",
+        "order"
+       ],
+       "additionalProperties": false
       }
      },
      "required": [
@@ -186,7 +219,9 @@
       "max_protection_days",
       "review_period_days",
       "rounding_tolerance",
-      "service_levels"
+      "service_levels",
+      "status_bound_level",
+      "status_rules"
      ],
      "additionalProperties": false
     },
@@ -290,12 +325,116 @@
      "items": {
       "type": "string"
      }
+    },
+    "backtest": {
+     "type": "object",
+     "properties": {
+      "windows": {
+       "type": "array",
+       "minItems": 1,
+       "items": {
+        "type": "object",
+        "properties": {
+         "number": {
+          "type": "integer",
+          "minimum": 1
+         },
+         "role": {
+          "enum": [
+           "tuning",
+           "reporting"
+          ]
+         },
+         "origin": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+         },
+         "start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+         },
+         "end": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+         }
+        },
+        "required": [
+         "end",
+         "number",
+         "origin",
+         "role",
+         "start"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "rolling_step_days": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "calibration_end": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "simulation": {
+       "type": "object",
+       "properties": {
+        "start": {
+         "type": "string",
+         "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "end": {
+         "type": "string",
+         "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        }
+       },
+       "required": [
+        "end",
+        "start"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "required": [
+      "calibration_end",
+      "rolling_step_days",
+      "simulation",
+      "windows"
+     ],
+     "additionalProperties": false
+    },
+    "events": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "date": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+       },
+       "name": {
+        "type": "string",
+        "minLength": 1
+       },
+       "type": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "date",
+       "name",
+       "type"
+      ],
+      "additionalProperties": false
+     }
     }
    },
    "required": [
+    "backtest",
     "caveats",
     "data_version",
     "dataset",
+    "events",
     "files",
     "forecast",
     "frozen_tags",
@@ -389,24 +528,105 @@
        },
        "shift_flagged": {
         "type": "boolean"
+       },
+       "days_of_stock_bound": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 28
+       },
+       "status": {
+        "type": "string",
+        "enum": [
+         "critical",
+         "at_risk",
+         "order",
+         "healthy"
+        ]
+       },
+       "on_order_arrivals": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "quantity": {
+           "type": "integer",
+           "minimum": 1
+          },
+          "arrives": {
+           "type": "string",
+           "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          }
+         },
+         "required": [
+          "arrives",
+          "quantity"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "cumulative": {
+        "type": "array",
+        "items": {
+         "type": "number",
+         "minimum": 0
+        },
+        "minItems": 28,
+        "maxItems": 28
+       },
+       "scale": {
+        "type": "number",
+        "exclusiveMinimum": 0
        }
       },
       "required": [
        "cat_id",
+       "cumulative",
        "days_of_stock",
+       "days_of_stock_bound",
        "forecast_28d",
        "item_id",
        "mean_daily_sales_28d",
        "on_hand",
        "on_order",
+       "on_order_arrivals",
        "order_quantity",
+       "scale",
        "series_id",
        "shift_flagged",
+       "status",
        "stockout_date",
        "store_id"
       ],
       "additionalProperties": false
      }
+    },
+    "status_counts": {
+     "type": "object",
+     "properties": {
+      "critical": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "at_risk": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "order": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "healthy": {
+       "type": "integer",
+       "minimum": 0
+      }
+     },
+     "required": [
+      "at_risk",
+      "critical",
+      "healthy",
+      "order"
+     ],
+     "additionalProperties": false
     }
    },
    "required": [
@@ -414,7 +634,8 @@
     "data_version",
     "schema_version",
     "series",
-    "simulated_stock"
+    "simulated_stock",
+    "status_counts"
    ],
    "additionalProperties": false
   },
@@ -678,18 +899,46 @@
          "type": "null"
         }
        ]
+      },
+      "days_of_stock_bound": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 28
+      },
+      "bound_level": {
+       "type": "number",
+       "exclusiveMinimum": 0,
+       "exclusiveMaximum": 1
+      },
+      "arrival_day": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 29
+      },
+      "status": {
+       "type": "string",
+       "enum": [
+        "critical",
+        "at_risk",
+        "order",
+        "healthy"
+       ]
       }
      },
      "required": [
+      "arrival_day",
+      "bound_level",
       "cum_forecast",
       "cum_quantile",
       "days_of_stock",
+      "days_of_stock_bound",
       "lead_time_days",
       "order_quantity",
       "order_up_to",
       "protection_days",
       "service_level",
       "simulated",
+      "status",
       "stockout_date"
      ],
      "additionalProperties": false
@@ -1448,10 +1697,47 @@
       "total_selected"
      ],
      "additionalProperties": false
+    },
+    "cost_bootstrap_by_lost_sale_rate": {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "type": "object",
+      "properties": {
+       "lost_sale_cost_rate": {
+        "type": "number"
+       },
+       "n_series": {
+        "type": "integer"
+       },
+       "mean_diff": {
+        "type": "number"
+       },
+       "ci_low": {
+        "type": "number"
+       },
+       "ci_high": {
+        "type": "number"
+       },
+       "share_resamples_below_0": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "ci_high",
+       "ci_low",
+       "lost_sale_cost_rate",
+       "mean_diff",
+       "n_series",
+       "share_resamples_below_0"
+      ],
+      "additionalProperties": false
+     }
     }
    },
    "required": [
     "cost_bootstrap",
+    "cost_bootstrap_by_lost_sale_rate",
     "data_version",
     "end_date",
     "lost_sale_cost_sensitivity",

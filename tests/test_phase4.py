@@ -19,7 +19,7 @@ from stocksense.export import web
 from stocksense.inventory import calibrate
 from stocksense.inventory import run as inventory
 from stocksense.inventory.freeze import Phase4RulesError, write_rules
-from stocksense.inventory.policy import recommend
+from stocksense.inventory.policy import arrival_days, recommend
 from test_train_compare import TINY
 
 SCHEMA = Path(__file__).resolve().parents[1] / "web" / "public" / "data" / "schema.json"
@@ -206,17 +206,23 @@ def test_export_uses_real_ids_and_marks_simulated_values(exported, phase3) -> No
 def test_stored_recommendation_is_reproduced_from_the_exported_numbers(exported) -> None:
     cfg, docs, _ = exported
     meta, inv = docs["metadata"], cfg.inventory
+    origin = pd.Timestamp(meta["forecast"]["origin"])
+    rows = {r["series_id"]: r for r in docs["overview"]["series"]}
     for d in docs["series"].values():
         r = d["recommendation"]
-        got = recommend(d["forecast"]["daily"], d["forecast"]["cumulative"], meta["uncertainty"]["cumulative_quantiles"][d["cat_id"]],
-                        r["service_level"], d["scale"], d["stock"]["on_hand"], sum(o["quantity"] for o in d["stock"]["on_order"]),
-                        r["lead_time_days"], inv.review_period_days, inv.max_protection_days, inv.rounding_tolerance)
-        assert got["order_quantity"] == r["order_quantity"] and got["days_of_stock"] == r["days_of_stock"]
+        table = meta["uncertainty"]["cumulative_quantiles"][d["cat_id"]]
+        args = (inv.review_period_days, inv.max_protection_days, inv.rounding_tolerance, meta["policy"]["status_bound_level"])
+        got = recommend(d["forecast"]["cumulative"], table, r["service_level"], d["scale"], d["stock"]["on_hand"],
+                        arrival_days(origin, d["stock"]["on_order"]), r["lead_time_days"], *args)
+        for k in ("order_quantity", "days_of_stock", "days_of_stock_bound", "arrival_day", "status"):
+            assert got[k] == r[k], k
+        assert rows[d["series_id"]]["status"] == r["status"]
         # Every lead time the browser offers works.
         lo, hi = cfg.export.browser_lead_time_days
         for lt in range(lo, hi + 1):
-            recommend(d["forecast"]["daily"], d["forecast"]["cumulative"], meta["uncertainty"]["cumulative_quantiles"][d["cat_id"]],
-                      r["service_level"], d["scale"], 0, 0, lt, inv.review_period_days, inv.max_protection_days, inv.rounding_tolerance)
+            recommend(d["forecast"]["cumulative"], table, r["service_level"], d["scale"], 0, [], lt, *args)
+    counts = docs["overview"]["status_counts"]
+    assert sum(counts.values()) == len(docs["series"])
 
 
 def test_export_forecast_starts_after_the_last_sale(exported) -> None:

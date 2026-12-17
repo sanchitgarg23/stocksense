@@ -56,11 +56,29 @@ def test_order_up_to_is_clipped_at_zero() -> None:
 
 def test_days_of_stock_and_stockout_date() -> None:
     origin = pd.Timestamp("2016-05-22")
-    assert policy.days_of_stock(5, [2.0] * 28, TOL) == 2
-    assert policy.days_of_stock(6, [2.0] * 28, TOL) == 3          # exactly covered days count
-    assert policy.days_of_stock(0, [0.0] * 28, TOL) == 28         # zero demand: never runs out
+    cum = [2.0 * d for d in range(1, 29)]
+    assert policy.days_of_stock(5, cum, TOL) == 2
+    assert policy.days_of_stock(6, cum, TOL) == 3          # exactly covered days count
+    assert policy.days_of_stock(0, [0.0] * 28, TOL) == 28  # zero demand: never runs out
+    assert policy.days_of_stock(1, cum, TOL, [(2, 10)]) == 0     # stock on order arriving day 2 is too late for day 1
+    assert policy.days_of_stock(2, cum, TOL, [(2, 10)]) == 6     # 2 covers day 1, 12 covers to day 6
     assert policy.stockout_date(origin, 2, 28) == pd.Timestamp("2016-05-25")
     assert policy.stockout_date(origin, 28, 28) is None
+
+
+def test_arrival_days_from_dates() -> None:
+    origin = pd.Timestamp("2016-05-22")
+    assert policy.arrival_days(origin, [{"quantity": 4, "arrives": "2016-05-23"}]) == [(1, 4.0)]
+    with pytest.raises(ValueError, match="not after"):
+        policy.arrival_days(origin, [{"quantity": 4, "arrives": "2016-05-22"}])
+
+
+@pytest.mark.parametrize(("days", "bound", "lead", "qty", "status"), [
+    (6, 6, 7, 0, "critical"), (7, 6, 7, 0, "at_risk"), (7, 7, 7, 3, "order"), (7, 7, 7, 0, "healthy"),
+    (0, 0, 0, 5, "order"),   # zero lead time: an order arrives on day 1, nothing runs out first
+])
+def test_stock_status_rules(days: int, bound: int, lead: int, qty: int, status: str) -> None:
+    assert policy.stock_status(days, bound, lead, qty) == status
 
 
 def test_cumulative_quantile_lookup() -> None:
@@ -73,10 +91,10 @@ def test_cumulative_quantile_lookup() -> None:
 
 
 def _run_case(i: dict) -> dict:
-    rec = policy.recommend(i["daily_forecast"], i["cumulative_forecast"], i["cum_quantiles"], i["service_level"], i["scale"],
-                           i["on_hand"], i["on_order"], i["lead_time_days"], i["review_period_days"],
-                           i["max_protection_days"], i["tolerance"])
-    so = policy.stockout_date(pd.Timestamp(i["origin"]), int(rec["days_of_stock"]), len(i["daily_forecast"]))
+    rec = policy.recommend(i["cumulative_forecast"], i["cum_quantiles"], i["service_level"], i["scale"], i["on_hand"],
+                           [(o["arrival_day"], o["quantity"]) for o in i["on_order"]], i["lead_time_days"],
+                           i["review_period_days"], i["max_protection_days"], i["tolerance"], i["bound_level"])
+    so = policy.stockout_date(pd.Timestamp(i["origin"]), int(rec["days_of_stock"]), len(i["cumulative_forecast"]))
     return {**rec, "stockout_date": so.date().isoformat() if so is not None else None}
 
 
@@ -88,9 +106,11 @@ def test_shared_browser_cases(case: dict) -> None:
             _run_case(case["inputs"])
         return
     got = _run_case(case["inputs"])
-    for k in ("protection_days", "order_quantity", "days_of_stock", "stockout_date"):
+    assert set(got) == set(case["expected"])
+    for k in ("protection_days", "order_quantity", "days_of_stock", "days_of_stock_bound", "arrival_day", "status",
+              "stockout_date"):
         assert got[k] == case["expected"][k], k
-    for k in ("cum_forecast", "cum_quantile", "order_up_to"):
+    for k in ("cum_forecast", "cum_quantile", "order_up_to", "on_order"):
         assert got[k] == pytest.approx(case["expected"][k], abs=1e-9), k
 
 

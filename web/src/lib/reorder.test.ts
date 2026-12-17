@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { recommend } from "./reorder";
+import { arrivalDays, recommend } from "./reorder";
 import type { Metadata, SeriesFile } from "./types";
 
 interface Case {
@@ -16,17 +16,17 @@ const cases: Case[] = JSON.parse(readFileSync(join(import.meta.dir, "reorder_cas
 
 function run(i: Record<string, any>) {
   return recommend({
-    dailyForecast: i.daily_forecast,
     cumulativeForecast: i.cumulative_forecast,
     cumQuantiles: i.cum_quantiles,
     serviceLevel: i.service_level,
     scale: i.scale,
     onHand: i.on_hand,
-    onOrder: i.on_order,
+    arrivals: i.on_order.map((o: { quantity: number; arrival_day: number }) => ({ day: o.arrival_day, quantity: o.quantity })),
     leadTime: i.lead_time_days,
     reviewPeriod: i.review_period_days,
     maxDays: i.max_protection_days,
     tolerance: i.tolerance,
+    boundLevel: i.bound_level,
     origin: i.origin,
   });
 }
@@ -39,10 +39,13 @@ describe("shared reorder cases", () => {
         return;
       }
       const r = run(c.inputs);
-      for (const k of ["protection_days", "order_quantity", "days_of_stock", "stockout_date"]) {
+      const { bound: _bound, ...shown } = r;
+      expect(Object.keys(shown).sort()).toEqual(Object.keys(c.expected).sort());
+      for (const k of ["protection_days", "order_quantity", "days_of_stock", "days_of_stock_bound", "arrival_day", "status",
+                       "stockout_date"]) {
         expect(r[k as keyof typeof r]).toBe(c.expected[k]);
       }
-      for (const k of ["cum_forecast", "cum_quantile", "order_up_to"]) {
+      for (const k of ["cum_forecast", "cum_quantile", "order_up_to", "on_order"]) {
         expect(Math.abs((r[k as keyof typeof r] as number) - c.expected[k])).toBeLessThan(1e-9);
       }
     });
@@ -64,20 +67,23 @@ describe("exported series files", () => {
     for (const f of files) {
       const s: SeriesFile = JSON.parse(readFileSync(join(seriesDir, f), "utf8"));
       const r = recommend({
-        dailyForecast: s.forecast.daily,
         cumulativeForecast: s.forecast.cumulative,
         cumQuantiles: meta.uncertainty.cumulative_quantiles[s.cat_id],
         serviceLevel: s.recommendation.service_level,
         scale: s.scale,
         onHand: s.stock.on_hand,
-        onOrder: s.stock.on_order.reduce((a, o) => a + o.quantity, 0),
+        arrivals: arrivalDays(s.forecast.origin, s.stock.on_order),
         leadTime: s.recommendation.lead_time_days,
         reviewPeriod: meta.policy.review_period_days,
         maxDays: meta.policy.max_protection_days,
         tolerance: meta.policy.rounding_tolerance,
+        boundLevel: meta.policy.status_bound_level,
         origin: s.forecast.origin,
       });
       expect(r.order_quantity).toBe(s.recommendation.order_quantity);
+      expect(r.days_of_stock_bound).toBe(s.recommendation.days_of_stock_bound);
+      expect(r.arrival_day).toBe(s.recommendation.arrival_day);
+      expect(r.status).toBe(s.recommendation.status);
       expect(r.days_of_stock).toBe(s.recommendation.days_of_stock);
       expect(r.stockout_date).toBe(s.recommendation.stockout_date);
       expect(r.protection_days).toBe(s.recommendation.protection_days);
@@ -91,10 +97,11 @@ describe("exported series files", () => {
       for (let lt = lo; lt <= hi; lt++) {
         for (const sl of meta.policy.service_levels) {
           const r = recommend({
-            dailyForecast: s.forecast.daily, cumulativeForecast: s.forecast.cumulative,
+            cumulativeForecast: s.forecast.cumulative,
             cumQuantiles: meta.uncertainty.cumulative_quantiles[s.cat_id], serviceLevel: sl, scale: s.scale,
-            onHand: s.stock.on_hand, onOrder: 0, leadTime: lt, reviewPeriod: meta.policy.review_period_days,
-            maxDays: meta.policy.max_protection_days, tolerance: meta.policy.rounding_tolerance, origin: s.forecast.origin,
+            onHand: s.stock.on_hand, arrivals: [], leadTime: lt, reviewPeriod: meta.policy.review_period_days,
+            maxDays: meta.policy.max_protection_days, tolerance: meta.policy.rounding_tolerance,
+            boundLevel: meta.policy.status_bound_level, origin: s.forecast.origin,
           });
           expect(Number.isInteger(r.order_quantity) && r.order_quantity >= 0).toBe(true);
         }

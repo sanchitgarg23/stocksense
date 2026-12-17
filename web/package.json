@@ -1,0 +1,37 @@
+{
+  "name": "stocksense-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "StockSense: a historical demo of demand forecasts and reorder recommendations on M5 data (data to 22 May 2016).",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "typecheck": "tsc --noEmit",
+    "serve": "node scripts/serve.mjs",
+    "test:unit": "bun test src",
+    "test:e2e": "playwright test",
+    "lighthouse": "node scripts/lighthouse.mjs"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-sans": "5.3.1",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "recharts": "3.11.3"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.13.0",
+    "@playwright/test": "1.66.0",
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "20.19.43",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "chrome-launcher": "1.2.3",
+    "lighthouse": "13.9.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3"
+  }
+}

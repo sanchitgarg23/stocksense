@@ -319,6 +319,7 @@ class ExportConfig:
     history_days: int
     browser_lead_time_days: tuple[int, int]
     decimals: int
+    status_bound_level: float
 
 
 @dataclass(frozen=True)
@@ -1040,7 +1041,8 @@ def _parse_phase4(raw: dict[str, Any], root: Path | None, forecast: ForecastConf
         raise ConfigError("'inventory.default_lead_time_days' must be one of 'inventory.lead_times_compared'")
 
     ex = _section(raw, "export")
-    _exact_keys(ex, ("dir", "schema_file", "schema_version", "history_days", "browser_lead_time_days", "decimals"), "export")
+    _exact_keys(ex, ("dir", "schema_file", "schema_version", "history_days", "browser_lead_time_days", "decimals",
+                     "status_bound_level"), "export")
     blt = ex["browser_lead_time_days"]
     if not isinstance(blt, list) or len(blt) != 2:
         raise ConfigError("'export.browser_lead_time_days' must be [min, max]")
@@ -1057,7 +1059,11 @@ def _parse_phase4(raw: dict[str, Any], root: Path | None, forecast: ForecastConf
         history_days=_positive_int(ex["history_days"], "export.history_days"),
         browser_lead_time_days=(lo_lt, hi_lt),
         decimals=_positive_int(ex["decimals"], "export.decimals"),
+        status_bound_level=_prob(ex["status_bound_level"], "export.status_bound_level"),
     )
+    if export.status_bound_level not in inventory.service_levels_compared:
+        raise ConfigError("'export.status_bound_level' must be one of 'inventory.service_levels_compared' "
+                          "(its cumulative quantiles are exported)")
     return rolling, uncertainty, shift_warning, inventory, export
 
 

@@ -13,6 +13,9 @@ export type ModelName =
 
 export type Category = "FOODS" | "HOBBIES" | "HOUSEHOLD";
 
+/** One status per product; rules in metadata.policy.status_rules and lib/reorder.ts. */
+export type Status = "critical" | "at_risk" | "order" | "healthy";
+
 /** ISO date, YYYY-MM-DD. */
 export type IsoDate = string;
 
@@ -55,6 +58,8 @@ export interface Metadata extends Versioned {
     rounding_tolerance: number;
     holding_cost_rate_per_year: number;
     lost_sale_cost_rate: number;
+    status_bound_level: number;
+    status_rules: Record<Status, string>;
   };
   uncertainty: {
     model: ModelName;
@@ -66,6 +71,14 @@ export interface Metadata extends Versioned {
   };
   files: { overview: string; model_comparison: string; inventory: string; series: string; schema: string };
   simulated_fields: string[];
+  backtest: {
+    windows: { number: number; role: "tuning" | "reporting"; origin: IsoDate; start: IsoDate; end: IsoDate }[];
+    rolling_step_days: number;
+    calibration_end: IsoDate;
+    simulation: { start: IsoDate; end: IsoDate };
+  };
+  /** Named M5 calendar events from the start of the exported history to the end of the forecast. */
+  events: { date: IsoDate; name: string; type: string }[];
 }
 
 export interface OverviewRow {
@@ -80,12 +93,18 @@ export interface OverviewRow {
   order_quantity: number; // simulated
   days_of_stock: number;
   stockout_date: IsoDate | null;
+  days_of_stock_bound: number;
+  status: Status;
+  on_order_arrivals: { quantity: number; arrives: IsoDate }[]; // simulated
+  cumulative: number[];
+  scale: number;
   shift_flagged: boolean;
 }
 
 export interface Overview extends Versioned {
   as_of: IsoDate;
   simulated_stock: true;
+  status_counts: Record<Status, number>;
   series: OverviewRow[];
 }
 
@@ -111,7 +130,15 @@ export interface SeriesFile extends Versioned {
   };
   scale: number;
   stock: { simulated: true; as_of: IsoDate; on_hand: number; on_order: { quantity: number; arrives: IsoDate }[] };
-  recommendation: Recommendation & { simulated: true; lead_time_days: number; service_level: number };
+  recommendation: Recommendation & {
+    simulated: true;
+    lead_time_days: number;
+    service_level: number;
+    days_of_stock_bound: number;
+    bound_level: number;
+    arrival_day: number;
+    status: Status;
+  };
   shift_warning: {
     flagged: boolean;
     recent_mean: number | null;
@@ -194,4 +221,5 @@ export interface Inventory extends Versioned {
     total_cost: number | null;
   }[];
   cost_bootstrap: BootstrapResult & { total_selected: number | null; total_baseline: number | null; relative_difference: number | null };
+  cost_bootstrap_by_lost_sale_rate: (BootstrapResult & { lost_sale_cost_rate: number })[];
 }
