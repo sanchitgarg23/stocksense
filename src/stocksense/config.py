@@ -1,8 +1,8 @@
 """Typed loading and validation of config.yaml.
 
-Validation enforces the project's leakage rule for the direct forecasting
-strategy: every feature must be known at the forecast origin, so lags and
-the rolling-window shift must be at least the forecast horizon.
+Validation enforces the project's leakage rule for the bucketed direct
+strategy: for every horizon bucket, every sales lag and rolling shift must be
+at least the bucket's last day, so each feature is known at the forecast origin.
 """
 
 from __future__ import annotations
@@ -14,8 +14,9 @@ from typing import Any
 
 import yaml
 
-SUPPORTED_STRATEGIES = ("direct",)
-SUPPORTED_ROLLING_STATS = ("mean", "std", "min", "max", "median")
+SUPPORTED_STRATEGIES = ("direct_buckets",)
+SUPPORTED_ROLLING_STATS = ("mean", "std")
+EVALUATION_OUTPUT_KEYS = ("baseline_forecasts", "baseline_metrics", "baseline_report", "features_report")
 SUPPORTED_METRICS = ("wape", "rmsse", "mae", "bias")
 SUPPORTED_RMSSE_AGGREGATIONS = ("mean",)
 SUPPORTED_UNCERTAINTY_SOURCES = ("backtest_residuals",)
@@ -43,6 +44,7 @@ class PathsConfig:
     models_dir: Path
     reports_dir: Path
     web_data_dir: Path
+    features_dir: Path
 
 
 @dataclass(frozen=True)
@@ -82,23 +84,73 @@ class DataConfig:
 
 
 @dataclass(frozen=True)
+class Bucket:
+    """Horizon days first_day..last_day (1-based) share one model and feature set."""
+
+    name: str
+    first_day: int
+    last_day: int
+    min_lag_days: int
+
+
+@dataclass(frozen=True)
 class ForecastConfig:
     horizon_days: int
     strategy: str
+    buckets: tuple[Bucket, ...]
+
+    def bucket_for(self, horizon_day: int) -> Bucket:
+        for b in self.buckets:
+            if b.first_day <= horizon_day <= b.last_day:
+                return b
+        raise ValueError(f"Horizon day {horizon_day} is outside 1..{self.horizon_days}")
 
 
 @dataclass(frozen=True)
 class RollingConfig:
-    shift_days: int
     windows_days: tuple[int, ...]
     stats: tuple[str, ...]
+    min_periods: dict[str, int]
 
 
 @dataclass(frozen=True)
 class FeaturesConfig:
-    lags_days: tuple[int, ...]
+    weekly_lags: int
+    weekly_lag_step_days: int
+    annual_lag_days: int
     rolling: RollingConfig
-    calendar: tuple[str, ...]
+    price_trailing_days: int
+
+
+@dataclass(frozen=True)
+class ClosuresConfig:
+    month_days: tuple[str, ...]  # "MM-DD"
+
+
+@dataclass(frozen=True)
+class SelectionConfig:
+    metric: str
+    tie_tolerance: float
+    tiebreak_metric: str
+
+
+@dataclass(frozen=True)
+class EvaluationConfig:
+    selection: SelectionConfig
+    bias_flag_threshold: float
+    reporting_windows_open_for: tuple[str, ...]
+    outputs: dict[str, str]
+
+
+def bucket_sales_lags(bucket: Bucket, features: FeaturesConfig) -> tuple[int, ...]:
+    """The sales lags a bucket uses. Single source for the feature builder and validation."""
+    weekly = tuple(bucket.min_lag_days + k * features.weekly_lag_step_days for k in range(features.weekly_lags))
+    return weekly + ((features.annual_lag_days,) if features.annual_lag_days not in weekly else ())
+
+
+def bucket_rolling_shift(bucket: Bucket) -> int:
+    """Rolling windows end `shift` days before the target day."""
+    return bucket.min_lag_days
 
 
 @dataclass(frozen=True)
@@ -113,6 +165,7 @@ class BacktestConfig:
 @dataclass(frozen=True)
 class SeasonalNaiveConfig:
     season_length_days: int
+    max_lookback_weeks: int
 
 
 @dataclass(frozen=True)
@@ -177,9 +230,11 @@ class Config:
     data: DataConfig
     forecast: ForecastConfig
     features: FeaturesConfig
+    closures: ClosuresConfig
     backtest: BacktestConfig
     models: ModelsConfig
     metrics: MetricsConfig
+    evaluation: EvaluationConfig
     inventory: InventoryConfig
 
 
@@ -212,6 +267,14 @@ def _str_tuple(values: Any, name: str) -> tuple[str, ...]:
     if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
         raise ConfigError(f"'{name}' must be a list of strings")
     return tuple(values)
+
+
+def pd_timestamp_valid(month_day: str) -> bool:
+    """True if MM-DD is a real calendar day (checked against a leap year)."""
+    import datetime as _dt
+
+    _dt.date(2000, int(month_day[:2]), int(month_day[3:]))
+    return True
 
 
 def _exact_keys(section: dict[str, Any], expected: tuple[str, ...], where: str) -> None:
@@ -291,9 +354,10 @@ def _parse_models(raw: dict[str, Any]) -> ModelsConfig:
     sn = raw["seasonal_naive"]
     if not isinstance(sn, dict):
         raise ConfigError("'models.seasonal_naive' must be a mapping")
-    _exact_keys(sn, ("season_length_days",), "models.seasonal_naive")
+    _exact_keys(sn, ("season_length_days", "max_lookback_weeks"), "models.seasonal_naive")
     seasonal_naive = SeasonalNaiveConfig(
-        season_length_days=_positive_int(sn["season_length_days"], "models.seasonal_naive.season_length_days")
+        season_length_days=_positive_int(sn["season_length_days"], "models.seasonal_naive.season_length_days"),
+        max_lookback_weeks=_positive_int(sn["max_lookback_weeks"], "models.seasonal_naive.max_lookback_weeks"),
     )
 
     sx = raw["sarimax"]
@@ -381,7 +445,7 @@ def parse_config(raw: dict[str, Any], root: Path | None = None) -> Config:
     project = ProjectConfig(name=str(_require(p, "name", "project")), seed=seed)
 
     pa = _section(raw, "paths")
-    path_keys = ("raw_dir", "interim_dir", "processed_dir", "models_dir", "reports_dir", "web_data_dir")
+    path_keys = ("raw_dir", "interim_dir", "processed_dir", "models_dir", "reports_dir", "web_data_dir", "features_dir")
     resolved: dict[str, Path] = {}
     for key in path_keys:
         path = Path(_require(pa, key, "paths"))
@@ -427,47 +491,93 @@ def parse_config(raw: dict[str, Any], root: Path | None = None) -> Config:
         raise ConfigError("'data.series_id_cols' must name at least one column")
 
     f = _section(raw, "forecast")
-    forecast = ForecastConfig(
-        horizon_days=_positive_int(_require(f, "horizon_days", "forecast"), "forecast.horizon_days"),
-        strategy=str(_require(f, "strategy", "forecast")),
-    )
-    if forecast.strategy not in SUPPORTED_STRATEGIES:
-        raise ConfigError(
-            f"'forecast.strategy' must be one of {SUPPORTED_STRATEGIES}, got {forecast.strategy!r}"
+    _exact_keys(f, ("horizon_days", "strategy", "buckets"), "forecast")
+    h = _positive_int(f["horizon_days"], "forecast.horizon_days")
+    strategy = _choice(f["strategy"], SUPPORTED_STRATEGIES, "forecast.strategy")
+    if not isinstance(f["buckets"], list) or not f["buckets"]:
+        raise ConfigError("'forecast.buckets' must be a non-empty list")
+    buckets = []
+    for i, bk in enumerate(f["buckets"]):
+        where = f"forecast.buckets[{i}]"
+        if not isinstance(bk, dict):
+            raise ConfigError(f"'{where}' must be a mapping")
+        _exact_keys(bk, ("name", "first_day", "last_day", "min_lag_days"), where)
+        bucket = Bucket(
+            name=str(bk["name"]),
+            first_day=_positive_int(bk["first_day"], f"{where}.first_day"),
+            last_day=_positive_int(bk["last_day"], f"{where}.last_day"),
+            min_lag_days=_positive_int(bk["min_lag_days"], f"{where}.min_lag_days"),
         )
+        if bucket.first_day > bucket.last_day:
+            raise ConfigError(f"'{where}': first_day must be <= last_day")
+        buckets.append(bucket)
+    expected_first = 1
+    for bucket in buckets:
+        if bucket.first_day != expected_first:
+            raise ConfigError(
+                f"Buckets must be contiguous from day 1: '{bucket.name}' starts on day {bucket.first_day}, "
+                f"expected {expected_first}"
+            )
+        expected_first = bucket.last_day + 1
+    if expected_first - 1 != h:
+        raise ConfigError(f"Buckets end on day {expected_first - 1}, but forecast.horizon_days is {h}")
+    if len({b.name for b in buckets}) != len(buckets):
+        raise ConfigError("Bucket names must be unique")
+    forecast = ForecastConfig(horizon_days=h, strategy=strategy, buckets=tuple(buckets))
 
     fe = _section(raw, "features")
+    _exact_keys(fe, ("weekly_lags", "weekly_lag_step_days", "annual_lag_days", "rolling", "price_trailing_days"), "features")
     r = _section(fe, "rolling")
-    rolling = RollingConfig(
-        shift_days=_positive_int(_require(r, "shift_days", "features.rolling"), "features.rolling.shift_days"),
-        windows_days=_int_tuple(_require(r, "windows_days", "features.rolling"), "features.rolling.windows_days"),
-        stats=_str_tuple(_require(r, "stats", "features.rolling"), "features.rolling.stats"),
-    )
-    unknown_stats = set(rolling.stats) - set(SUPPORTED_ROLLING_STATS)
+    _exact_keys(r, ("windows_days", "stats", "min_periods"), "features.rolling")
+    stats = _str_tuple(r["stats"], "features.rolling.stats")
+    unknown_stats = set(stats) - set(SUPPORTED_ROLLING_STATS)
     if unknown_stats:
         raise ConfigError(f"Unsupported rolling stats: {sorted(unknown_stats)}")
+    mp = r["min_periods"]
+    if not isinstance(mp, dict) or set(mp) != set(stats):
+        raise ConfigError("'features.rolling.min_periods' must give one value per rolling stat")
+    rolling = RollingConfig(
+        windows_days=_int_tuple(r["windows_days"], "features.rolling.windows_days"),
+        stats=stats,
+        min_periods={k: _positive_int(v, f"features.rolling.min_periods.{k}") for k, v in mp.items()},
+    )
     features = FeaturesConfig(
-        lags_days=_int_tuple(_require(fe, "lags_days", "features"), "features.lags_days"),
+        weekly_lags=_positive_int(fe["weekly_lags"], "features.weekly_lags"),
+        weekly_lag_step_days=_positive_int(fe["weekly_lag_step_days"], "features.weekly_lag_step_days"),
+        annual_lag_days=_positive_int(fe["annual_lag_days"], "features.annual_lag_days"),
         rolling=rolling,
-        calendar=_str_tuple(_require(fe, "calendar", "features"), "features.calendar"),
+        price_trailing_days=_positive_int(fe["price_trailing_days"], "features.price_trailing_days"),
     )
 
-    # Leakage guard: with a direct strategy, a feature for target day
-    # origin + h (1 <= h <= horizon) must use only data <= origin. A lag of k
-    # days reaches origin + h - k, which is <= origin for all h only if
-    # k >= horizon. The same holds for the rolling-window shift.
-    h = forecast.horizon_days
-    short_lags = [lag for lag in features.lags_days if lag < h]
-    if short_lags:
-        raise ConfigError(
-            f"Leakage: lags {short_lags} are shorter than forecast.horizon_days={h}. "
-            "With the direct strategy every lag must be >= the horizon."
-        )
-    if rolling.shift_days < h:
-        raise ConfigError(
-            f"Leakage: features.rolling.shift_days={rolling.shift_days} is shorter than "
-            f"forecast.horizon_days={h}."
-        )
+    # Leakage guard, per bucket: a feature for target day origin + h may only
+    # read days <= origin. A lag L reads origin + h - L, so L >= h is needed for
+    # every h in the bucket, i.e. L >= last_day. The same holds for the shift
+    # that ends each rolling window.
+    for bucket in forecast.buckets:
+        short = [lag for lag in bucket_sales_lags(bucket, features) if lag < bucket.last_day]
+        if short:
+            raise ConfigError(
+                f"Leakage: bucket '{bucket.name}' (days {bucket.first_day}-{bucket.last_day}) uses sales lags "
+                f"{short}, shorter than its last day {bucket.last_day}."
+            )
+        if bucket_rolling_shift(bucket) < bucket.last_day:
+            raise ConfigError(
+                f"Leakage: bucket '{bucket.name}' rolling shift {bucket_rolling_shift(bucket)} is shorter "
+                f"than its last day {bucket.last_day}."
+            )
+    longest_lag = max(max(bucket_sales_lags(b, features)) for b in forecast.buckets)
+
+    c = _section(raw, "closures")
+    _exact_keys(c, ("month_days",), "closures")
+    month_days = _str_tuple(c["month_days"], "closures.month_days")
+    for md in month_days:
+        try:
+            ok = len(md) == 5 and md[2] == "-" and pd_timestamp_valid(md)
+        except ValueError:
+            ok = False
+        if not ok:
+            raise ConfigError(f"'closures.month_days' entries must be MM-DD, got {md!r}")
+    closures = ClosuresConfig(month_days=month_days)
 
     b = _section(raw, "backtest")
     _exact_keys(b, ("n_windows", "window_days", "tuning_windows", "reporting_windows", "min_train_days"), "backtest")
@@ -494,10 +604,10 @@ def parse_config(raw: dict[str, Any], root: Path | None = None) -> Config:
         )
     if max(tuning) > min(reporting):
         raise ConfigError("Every tuning window must come before every reporting window")
-    if backtest.min_train_days <= max(features.lags_days):
+    if backtest.min_train_days <= longest_lag:
         raise ConfigError(
             f"'backtest.min_train_days'={backtest.min_train_days} must exceed the longest "
-            f"lag ({max(features.lags_days)}) so the first fold has usable features."
+            f"lag ({longest_lag}) so the first window has usable features."
         )
 
     models = _parse_models(_section(raw, "models"))
@@ -518,6 +628,40 @@ def parse_config(raw: dict[str, Any], root: Path | None = None) -> Config:
         raise ConfigError(f"Unsupported metrics: {sorted(unknown_metrics)} (supported: {SUPPORTED_METRICS})")
     if len(set(all_metrics)) != len(all_metrics):
         raise ConfigError("A metric is listed twice across 'metrics.primary' and 'metrics.secondary'")
+
+    ev = _section(raw, "evaluation")
+    _exact_keys(ev, ("selection", "bias_flag_threshold", "reporting_windows_open_for", "outputs"), "evaluation")
+    sel = _section(ev, "selection")
+    _exact_keys(sel, ("metric", "tie_tolerance", "tiebreak_metric"), "evaluation.selection")
+    tol = sel["tie_tolerance"]
+    if isinstance(tol, bool) or not isinstance(tol, (int, float)) or not 0 <= float(tol) < 1:
+        raise ConfigError(f"'evaluation.selection.tie_tolerance' must be in [0, 1), got {tol!r}")
+    selection = SelectionConfig(
+        metric=_choice(sel["metric"], SUPPORTED_METRICS, "evaluation.selection.metric"),
+        tie_tolerance=float(tol),
+        tiebreak_metric=_choice(sel["tiebreak_metric"], SUPPORTED_METRICS, "evaluation.selection.tiebreak_metric"),
+    )
+    if selection.metric == selection.tiebreak_metric:
+        raise ConfigError("'evaluation.selection.tiebreak_metric' must differ from 'metric'")
+    bias_thr = ev["bias_flag_threshold"]
+    if isinstance(bias_thr, bool) or not isinstance(bias_thr, (int, float)) or not 0 < float(bias_thr) < 1:
+        raise ConfigError(f"'evaluation.bias_flag_threshold' must be in (0, 1), got {bias_thr!r}")
+    open_for = _str_tuple(ev["reporting_windows_open_for"], "evaluation.reporting_windows_open_for")
+    unknown_models = set(open_for) - set(MODEL_NAMES)
+    if unknown_models:
+        raise ConfigError(f"'evaluation.reporting_windows_open_for' has unknown models {sorted(unknown_models)}")
+    outputs = ev["outputs"]
+    if not isinstance(outputs, dict):
+        raise ConfigError("'evaluation.outputs' must map names to file names")
+    _exact_keys(outputs, EVALUATION_OUTPUT_KEYS, "evaluation.outputs")
+    if not all(isinstance(v, str) and v for v in outputs.values()):
+        raise ConfigError("'evaluation.outputs' must map names to file names")
+    evaluation = EvaluationConfig(
+        selection=selection,
+        bias_flag_threshold=float(bias_thr),
+        reporting_windows_open_for=open_for,
+        outputs=dict(outputs),
+    )
 
     inv = _section(raw, "inventory")
     service_level = _require(inv, "service_level", "inventory")
@@ -544,9 +688,11 @@ def parse_config(raw: dict[str, Any], root: Path | None = None) -> Config:
         data=data,
         forecast=forecast,
         features=features,
+        closures=closures,
         backtest=backtest,
         models=models,
         metrics=metrics,
+        evaluation=evaluation,
         inventory=inventory,
     )
 
@@ -571,7 +717,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     print(
         f"OK: {path} (horizon={cfg.forecast.horizon_days}d, "
-        f"lags={list(cfg.features.lags_days)}, seed={cfg.project.seed})"
+        f"buckets={[b.name for b in cfg.forecast.buckets]}, seed={cfg.project.seed})"
     )
     return 0
 

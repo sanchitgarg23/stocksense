@@ -38,17 +38,31 @@ or reorder quantities are shown. Details: `docs/data.md`.
 
 - Models: seasonal naive, SARIMAX, Random Forest, XGBoost (settings in
   `models`, strictly validated: unknown or missing keys are rejected).
-- Primary metrics: WAPE and RMSSE. Secondary: MAE and bias.
+- Primary metrics: WAPE and RMSSE. Secondary: MAE and bias. RMSSE scale comes
+  from each window's training data only, after launch. Definitions and the
+  selection rule: `docs/modelling.md`.
 
 ## How leakage is guarded
 
-- Forecast strategy is `direct`: one model predicts all 28 days from features
-  known at the origin. Therefore every lag and the rolling-window shift must
-  be `>= forecast.horizon_days`. `load_config()` rejects a config that breaks
-  this.
+- Forecast strategy is `direct_buckets`: the 28-day horizon is split into
+  buckets 1-7, 8-14, 15-21 and 22-28 with one model per bucket. In each
+  bucket every sales lag and the rolling-window shift must be `>=` the
+  bucket's last day (minimum lags 7, 14, 21, 28). `load_config()` rejects a
+  config that breaks this, per bucket.
+- Prices never use a full-history statistic (only current and trailing
+  values). Future prices, events and SNAP days are assumed known; see
+  `docs/modelling.md`.
+- Every 25 December is a known closure (`closures` in config): missing as a
+  training target and in lag/rolling inputs, forecast forced to 0 for every
+  model, kept in scoring. The raw panel is never changed.
+- `make features` replaces every sale after each origin with random values and
+  checks that no feature changes; a deliberately leaky lag-1 control must be
+  caught. `make baseline` does the same for forecasts.
 - Backtest is locked: 6 consecutive, non-overlapping 28-day windows ending
   on the last sales date. Windows 1-3 are for tuning, 4-6 for final reporting
-  only. Never tune on, or choose anything using, windows 4-6. Each window's
+  only. Never tune on, or choose anything using, windows 4-6. Until Phase 3
+  selection is final, only models in `evaluation.reporting_windows_open_for`
+  (the baseline) may be scored on 4-6; `run_backtest` refuses the rest. Each window's
   model uses only data up to the day before it starts. Window dates come from
   `stocksense.evaluation.folds`, the single definition.
 - Series selection ranks items only on data before window 1.
@@ -73,6 +87,7 @@ src/stocksense/
   export/               JSON for the frontend
 tests/                  pytest suite (m5_synthetic.py = M5-format fixture)
 docs/data.md            dataset, schema, validation, backtest windows, caveats
+docs/modelling.md       buckets, features, closures, metrics, selection, limits
 scripts/                thin CLIs (download_data, check_real_output, verify_real_data)
 data/{raw,interim,processed}/   data (git-ignored)
 artifacts/{models,reports}/     run outputs (git-ignored)
@@ -91,4 +106,6 @@ web/                    Next.js static site; reads web/public/data/*.json
 - `make verify-data` — independently re-check the panel against the raw CSVs
 - `make check-data` — check the real panel against the specification
 - `make eda` — execute notebooks/01_eda.ipynb
+- `make features` — per-bucket feature tables + leakage checks
+- `make baseline` — seasonal-naive baseline through all 6 windows
 - `make help` — list all targets

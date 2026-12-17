@@ -166,7 +166,9 @@ The target is **units sold**, which is a lower bound on demand, not demand itsel
   under-forecast true demand for items that often run out. Reorder
   recommendations built on them inherit this bias and should be read as a floor.
 - Whole-store zero days (e.g. Christmas closures) are flagged as
-  `store_zero_day` so they are not mistaken for zero demand.
+  `store_zero_day` so they are not mistaken for zero demand. From Phase 2,
+  every 25 December is treated as a known closure at the modelling layer
+  (see `docs/modelling.md`); the panel itself is left unchanged.
 
 ## Exploratory analysis
 
@@ -174,3 +176,10 @@ The target is **units sold**, which is a lower bound on demand, not demand itsel
 SNAP effects, price effects and zero-sales share. All computation is in
 `src/stocksense/eda.py`, and each chart ends with a finding computed from the
 data. Run it with `make eda` after `make data`.
+
+The SNAP-day lift appears in HOBBIES too, which SNAP benefits cannot buy, so
+it is not presented as a SNAP effect. SNAP days fall early in each month and
+may coincide with other calendar or pay-cycle effects.
+
+Features, the backtest design and the baseline are described in
+`docs/modelling.md`.

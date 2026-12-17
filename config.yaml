@@ -8,7 +8,8 @@ project:
 paths:
   raw_dir: data/raw              # source files, never modified or committed
   interim_dir: data/interim      # scratch space for intermediate files
-  processed_dir: data/processed  # cleaned daily panel (parquet), later feature tables
+  processed_dir: data/processed  # cleaned daily panel (parquet)
+  features_dir: data/processed/features  # one feature table per bucket
   models_dir: artifacts/models   # fitted models
   reports_dir: artifacts/reports # backtest results, run metadata
   web_data_dir: web/public/data  # JSON read by the static frontend
@@ -48,21 +49,35 @@ data:
 
 forecast:
   horizon_days: 28
-  # Forecast origin = last date with observed data. Everything used to build
-  # a forecast must be dated on or before this origin.
-  # Strategy "direct": one model predicts all 28 days from features known at
-  # the origin, so every lag must be >= horizon_days (enforced on load).
-  strategy: direct
+  # Direct strategy with horizon buckets: one model per bucket predicts every
+  # day in it from data known at the forecast origin. For target day
+  # origin + h, a sales lag L reads day origin + h - L, which is on or before
+  # the origin for every h in the bucket only if L >= the bucket's last day.
+  # load_config() checks every sales lag and rolling shift, per bucket.
+  strategy: direct_buckets
+  buckets:
+    - {name: d01_07, first_day: 1, last_day: 7, min_lag_days: 7}
+    - {name: d08_14, first_day: 8, last_day: 14, min_lag_days: 14}
+    - {name: d15_21, first_day: 15, last_day: 21, min_lag_days: 21}
+    - {name: d22_28, first_day: 22, last_day: 28, min_lag_days: 28}
+
+closures:
+  # Known closures for every store (MM-DD). Training targets exclude these
+  # days, lag and rolling features treat them as missing, every model's
+  # forecast is forced to 0, and they stay in scoring. The panel is unchanged.
+  month_days: ["12-25"]
 
 features:
-  lags_days: [28, 35, 42, 49, 56, 364]
+  # Per bucket: the bucket's minimum lag, the next (weekly_lags - 1) weekly
+  # lags, and the annual lag.
+  weekly_lags: 4
+  weekly_lag_step_days: 7
+  annual_lag_days: 364
   rolling:
-    # Windows are computed on the target shifted by `shift_days`, so no value
-    # after the origin can enter them. shift_days must be >= horizon_days.
-    shift_days: 28
-    windows_days: [7, 14, 28, 56]
-    stats: [mean, std]
-  calendar: [day_of_week, day_of_month, week_of_year, month, is_weekend]
+    windows_days: [7, 28, 90]
+    stats: [mean, std]           # shifted by the bucket's minimum lag
+    min_periods: {mean: 1, std: 2}
+  price_trailing_days: 90        # price relative to its trailing mean (no full-history stats)
 
 backtest:
   # Locked design: n_windows consecutive, non-overlapping windows of
@@ -80,7 +95,10 @@ backtest:
 models:
   # Exactly these four models. Seeds come from project.seed.
   seasonal_naive:
-    season_length_days: 7        # forecast = same weekday, last observed week
+    # Repeat the last 7 known days across the horizon. A missing day (closure,
+    # not launched) falls back to the same weekday in earlier weeks.
+    season_length_days: 7
+    max_lookback_weeks: 52
   sarimax:
     # statsmodels SARIMAX, one model per series, no exogenous variables yet.
     order: [1, 0, 1]             # (p, d, q)
@@ -112,6 +130,21 @@ metrics:
   # values (lag below), on that window's training data from launch onwards.
   rmsse_scale_lag_days: 1
   rmsse_aggregation: mean        # unweighted mean over series
+
+evaluation:
+  selection:
+    metric: rmsse                # lowest mean over tuning windows 1-3 wins
+    tie_tolerance: 0.01          # models within 1% of the best (relative) ...
+    tiebreak_metric: wape        # ... are separated by the lower WAPE
+  bias_flag_threshold: 0.05      # flag |bias| above 5%
+  # Reporting windows (4-6) may be scored only for these models until Phase 3
+  # model selection is final. The backtest refuses any other model.
+  reporting_windows_open_for: [seasonal_naive]
+  outputs:                       # written to reports_dir
+    baseline_forecasts: baseline_forecasts.parquet
+    baseline_metrics: baseline_metrics.json
+    baseline_report: baseline_report.md
+    features_report: features_report.json
 
 inventory:
   service_level: 0.95            # target probability of no stockout per cycle

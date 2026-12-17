@@ -9,7 +9,15 @@ from typing import Any
 import pytest
 import yaml
 
-from stocksense.config import Config, ConfigError, load_config, main, parse_config
+from stocksense.config import (
+    Config,
+    ConfigError,
+    bucket_rolling_shift,
+    bucket_sales_lags,
+    load_config,
+    main,
+    parse_config,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = REPO_ROOT / "config.yaml"
@@ -25,8 +33,9 @@ def test_repo_config_loads() -> None:
     cfg = load_config(CONFIG_PATH)
     assert isinstance(cfg, Config)
     assert cfg.forecast.horizon_days == 28
-    assert cfg.forecast.strategy == "direct"
+    assert cfg.forecast.strategy == "direct_buckets"
     assert isinstance(cfg.project.seed, int)
+    assert cfg.closures.month_days == ("12-25",)
 
 
 def test_paths_resolve_against_config_folder() -> None:
@@ -35,31 +44,85 @@ def test_paths_resolve_against_config_folder() -> None:
     assert cfg.paths.web_data_dir == REPO_ROOT / "web" / "public" / "data"
 
 
+def test_four_buckets_with_minimum_lags() -> None:
+    b = load_config(CONFIG_PATH).forecast.buckets
+    assert [(x.first_day, x.last_day, x.min_lag_days) for x in b] == [(1, 7, 7), (8, 14, 14), (15, 21, 21), (22, 28, 28)]
+
+
+def test_bucket_lags_are_min_lag_three_weekly_and_364() -> None:
+    cfg = load_config(CONFIG_PATH)
+    lags = [bucket_sales_lags(b, cfg.features) for b in cfg.forecast.buckets]
+    assert lags == [(7, 14, 21, 28, 364), (14, 21, 28, 35, 364), (21, 28, 35, 42, 364), (28, 35, 42, 49, 364)]
+
+
 def test_repo_config_has_no_leaky_features() -> None:
     cfg = load_config(CONFIG_PATH)
-    h = cfg.forecast.horizon_days
-    assert min(cfg.features.lags_days) >= h
-    assert cfg.features.rolling.shift_days >= h
+    for b in cfg.forecast.buckets:
+        assert min(bucket_sales_lags(b, cfg.features)) >= b.last_day
+        assert bucket_rolling_shift(b) >= b.last_day
 
 
-def test_lag_shorter_than_horizon_is_rejected(raw: dict[str, Any]) -> None:
+def test_bucket_lag_shorter_than_last_day_is_rejected(raw: dict[str, Any]) -> None:
     bad = copy.deepcopy(raw)
-    bad["features"]["lags_days"] = [7, 28]
-    with pytest.raises(ConfigError, match="Leakage"):
+    bad["forecast"]["buckets"][1]["min_lag_days"] = 13  # bucket 8-14 would read day 14 - 13 = after origin
+    with pytest.raises(ConfigError, match="Leakage: bucket 'd08_14'"):
         parse_config(bad)
 
 
-def test_rolling_shift_shorter_than_horizon_is_rejected(raw: dict[str, Any]) -> None:
+def test_rolling_shift_follows_min_lag_and_is_checked(raw: dict[str, Any]) -> None:
     bad = copy.deepcopy(raw)
-    bad["features"]["rolling"]["shift_days"] = 1
-    with pytest.raises(ConfigError, match="Leakage"):
+    bad["forecast"]["buckets"][0]["min_lag_days"] = 6
+    with pytest.raises(ConfigError, match="Leakage: bucket 'd01_07'"):
         parse_config(bad)
 
 
-def test_longer_horizon_makes_existing_lags_leaky(raw: dict[str, Any]) -> None:
+def test_short_annual_lag_is_caught_per_bucket(raw: dict[str, Any]) -> None:
     bad = copy.deepcopy(raw)
-    bad["forecast"]["horizon_days"] = 30  # lag 28 is now too short
-    with pytest.raises(ConfigError, match="Leakage"):
+    bad["features"]["annual_lag_days"] = 20  # fine for buckets 1-2, leaky for 15-21 and 22-28
+    with pytest.raises(ConfigError, match="Leakage: bucket 'd15_21'.*\\[20\\]"):
+        parse_config(bad)
+
+
+@pytest.mark.parametrize(
+    ("change", "match"),
+    [
+        (lambda b: b.pop(), "end on day 21"),
+        (lambda b: b[1].update(first_day=9), "contiguous"),
+        (lambda b: b[3].update(last_day=29), "end on day 29"),
+        (lambda b: b[2].update(name="d01_07"), "unique"),
+        (lambda b: b[0].update(extra=1), "Unknown keys"),
+    ],
+)
+def test_invalid_buckets_rejected(raw: dict[str, Any], change, match: str) -> None:
+    bad = copy.deepcopy(raw)
+    change(bad["forecast"]["buckets"])
+    with pytest.raises(ConfigError, match=match):
+        parse_config(bad)
+
+
+@pytest.mark.parametrize("value", [["12/25"], ["13-01"], ["02-30"], ["1225"]])
+def test_invalid_closure_dates_rejected(raw: dict[str, Any], value: list[str]) -> None:
+    bad = copy.deepcopy(raw)
+    bad["closures"]["month_days"] = value
+    with pytest.raises(ConfigError, match="MM-DD"):
+        parse_config(bad)
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [("tie_tolerance", 1.0), ("tie_tolerance", -0.1), ("metric", "mase"), ("tiebreak_metric", "rmsse")],
+)
+def test_invalid_selection_rejected(raw: dict[str, Any], key: str, value: Any) -> None:
+    bad = copy.deepcopy(raw)
+    bad["evaluation"]["selection"][key] = value
+    with pytest.raises(ConfigError):
+        parse_config(bad)
+
+
+def test_reporting_window_allowlist_must_name_real_models(raw: dict[str, Any]) -> None:
+    bad = copy.deepcopy(raw)
+    bad["evaluation"]["reporting_windows_open_for"] = ["seasonal_naive", "lstm"]
+    with pytest.raises(ConfigError, match="unknown models"):
         parse_config(bad)
 
 
@@ -96,7 +159,7 @@ def test_invalid_values_are_rejected(raw: dict[str, Any], section: str, key: str
 
 def test_min_train_days_must_cover_longest_lag(raw: dict[str, Any]) -> None:
     bad = copy.deepcopy(raw)
-    bad["backtest"]["min_train_days"] = max(bad["features"]["lags_days"])
+    bad["backtest"]["min_train_days"] = 364
     with pytest.raises(ConfigError, match="min_train_days"):
         parse_config(bad)
 
@@ -111,7 +174,7 @@ def test_cli_reports_ok_and_failure(tmp_path: Path, raw: dict[str, Any], capsys:
     assert "OK" in capsys.readouterr().out
 
     bad = copy.deepcopy(raw)
-    bad["features"]["lags_days"] = [1]
+    bad["forecast"]["buckets"][3]["min_lag_days"] = 1
     bad_path = tmp_path / "bad.yaml"
     bad_path.write_text(yaml.safe_dump(bad), encoding="utf-8")
     assert main([str(bad_path)]) == 1
@@ -251,4 +314,11 @@ def test_uncertainty_source_is_validated(raw: dict[str, Any]) -> None:
     bad = copy.deepcopy(raw)
     bad["inventory"]["uncertainty_source"] = "backtest_residual"  # typo
     with pytest.raises(ConfigError, match="uncertainty_source"):
+        parse_config(bad)
+
+
+def test_evaluation_outputs_must_have_exact_keys(raw: dict[str, Any]) -> None:
+    bad = copy.deepcopy(raw)
+    del bad["evaluation"]["outputs"]["baseline_report"]
+    with pytest.raises(ConfigError, match="baseline_report"):
         parse_config(bad)

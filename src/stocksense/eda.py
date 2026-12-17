@@ -191,7 +191,13 @@ def snap_effect(panel: pd.DataFrame) -> EdaResult:
     lift = (means[True] / means[False] - 1).rename("snap_lift")
     table = lift.groupby("cat_id").mean().reset_index().sort_values("snap_lift", ascending=False).reset_index(drop=True)
     parts = ", ".join(f"{r.cat_id} {_pct(r.snap_lift)}" for r in table.itertuples())
-    return EdaResult(table, f"Average SNAP-day lift within the same store and month: {parts}.")
+    finding = f"Average SNAP-day lift within the same store and month: {parts}."
+    if "HOBBIES" in set(table["cat_id"]) and table.loc[table["cat_id"] == "HOBBIES", "snap_lift"].iloc[0] > 0:
+        finding += (
+            " HOBBIES, which SNAP benefits cannot buy, shows a similar lift, so this is not evidence of a SNAP "
+            "effect: SNAP days fall in the first half of each month and may carry a pay-cycle or calendar effect."
+        )
+    return EdaResult(table, finding)
 
 
 def price_effects(panel: pd.DataFrame) -> EdaResult:

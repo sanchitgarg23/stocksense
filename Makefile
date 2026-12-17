@@ -6,7 +6,7 @@ PY := $(VENV)/bin/python
 PIP := $(VENV)/bin/pip
 
 .DEFAULT_GOAL := help
-.PHONY: help setup test check-config download data check-data verify-data eda all-data clean clean-outputs
+.PHONY: help setup test check-config download data check-data verify-data eda all-data features baseline clean clean-outputs
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -21,7 +21,7 @@ setup: ## Create .venv and install dependencies + the stocksense package
 test: ## Run the test suite
 	$(PY) -m pytest
 
-check-config: ## Validate config.yaml (types, horizon, leakage guards)
+check-config: ## Validate config.yaml (types, buckets, per-bucket leakage guards)
 	$(PY) -m stocksense.config config.yaml
 
 download: ## Download the M5 archive from Zenodo, verify MD5, extract 3 CSVs into data/raw
@@ -45,6 +45,12 @@ all-data: ## download -> data -> check-data -> eda, stopping at the first failur
 	$(MAKE) check-data
 	$(MAKE) eda
 
+features: ## Build per-bucket feature tables and run the leakage checks (needs `make data`)
+	$(PY) -m stocksense.features.run config.yaml
+
+baseline: ## Seasonal-naive baseline through all 6 backtest windows (needs `make data`)
+	$(PY) -m stocksense.evaluation.run_baseline config.yaml
+
 clean: ## Remove caches and build files
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +
 	rm -rf .pytest_cache build dist src/*.egg-info
@@ -53,8 +59,7 @@ clean-outputs: ## Remove generated data, models and reports (keeps raw data)
 	find data/interim data/processed artifacts -type f ! -name .gitkeep -delete
 
 # --- Added in later phases ---------------------------------------------------
-# features:  build leakage-safe feature tables
-# backtest:  rolling-origin evaluation of every model
+# backtest:  rolling-origin evaluation of SARIMAX, Random Forest, XGBoost
 # forecast:  fit on all data, forecast the next 28 days
 # reorder:   turn forecasts into reorder recommendations
 # export:    write JSON to web/public/data

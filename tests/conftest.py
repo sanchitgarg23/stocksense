@@ -61,3 +61,30 @@ def pipeline_output(tmp_path_factory: pytest.TempPathFactory, synthetic_tables: 
 @pytest.fixture(scope="session")
 def panel(pipeline_output: PipelineOutput) -> pd.DataFrame:
     return pipeline_output.panel
+
+
+@pytest.fixture(scope="session")
+def fx_cfg(tmp_path_factory: pytest.TempPathFactory) -> Config:
+    """Synthetic-fixture config for in-memory work (paths unused)."""
+    return synthetic_config(tmp_path_factory.mktemp("cfg"))
+
+
+@pytest.fixture(scope="session")
+def fx_events() -> pd.DatetimeIndex:
+    from stocksense.features.build import event_dates_from_calendar
+
+    return event_dates_from_calendar(m5_synthetic.make_calendar())
+
+
+@pytest.fixture(scope="session")
+def fx_windows(panel: pd.DataFrame, fx_cfg: Config):
+    from stocksense.evaluation.folds import windows_from_config
+
+    return windows_from_config(fx_cfg, panel["date"].min(), panel["date"].max())
+
+
+@pytest.fixture(scope="session")
+def fx_features(panel: pd.DataFrame, fx_cfg: Config, fx_events: pd.DatetimeIndex) -> dict[str, pd.DataFrame]:
+    from stocksense.features.build import build_all
+
+    return build_all(panel, fx_cfg, fx_events)
