@@ -7,7 +7,7 @@ Panel columns (one row per series per day):
   event_name_1, event_type_1, event_name_2, event_type_2, is_event, snap
 - prices: sell_price (as published, NaN when absent), price (sell_price
   forward-filled within the series after launch, past values only),
-  price_imputed (True where price came from forward-filling)
+  price_was_filled (True where price came from forward-filling)
 - target: units_sold (NaN before launch), status
   ('not_launched' | 'zero_sales' | 'sold'), is_launched, launch_date
 - store_zero_day: every launched series in the store sold zero that day
@@ -241,8 +241,31 @@ def add_launch_status(panel: pd.DataFrame) -> pd.DataFrame:
     # Forward-fill uses only earlier days of the same series: no leakage.
     launched_price = out["sell_price"].where(out["is_launched"])
     out["price"] = launched_price.groupby(out["series_id"]).ffill()
-    out["price_imputed"] = out["is_launched"] & out["sell_price"].isna() & out["price"].notna()
+    out["price_was_filled"] = out["is_launched"] & out["sell_price"].isna() & out["price"].notna()
     return out
+
+
+def price_gap_summary(panel: pd.DataFrame) -> pd.DataFrame:
+    """Per series: longest run of consecutive launched days with no published price.
+
+    Columns: series_id, longest_gap_days, missing_price_days, filled_days.
+    A gap counts whether or not it could be forward-filled (a gap at the start
+    of a series has no earlier price to fill from).
+    """
+    df = panel[["series_id", "date", "is_launched", "sell_price", "price_was_filled"]].sort_values(["series_id", "date"])
+    missing = df["is_launched"] & df["sell_price"].isna()
+    run_id = (missing != missing.groupby(df["series_id"]).shift()).cumsum()
+    run_lengths = missing[missing].groupby([df.loc[missing, "series_id"], run_id[missing]]).size()
+    longest = run_lengths.groupby(level=0).max() if len(run_lengths) else pd.Series(dtype="int64")
+    out = pd.DataFrame(
+        {
+            "missing_price_days": missing.groupby(df["series_id"]).sum(),
+            "filled_days": df["price_was_filled"].groupby(df["series_id"]).sum(),
+        }
+    )
+    out["longest_gap_days"] = longest.reindex(out.index).fillna(0)
+    out = out.astype("int64").reset_index().rename(columns={"index": "series_id"})
+    return out[["series_id", "longest_gap_days", "missing_price_days", "filled_days"]]
 
 
 def flag_store_zero_days(panel: pd.DataFrame) -> pd.DataFrame:
@@ -278,7 +301,7 @@ PANEL_COLUMNS: tuple[str, ...] = (
     "snap",
     "sell_price",
     "price",
-    "price_imputed",
+    "price_was_filled",
     "units_sold",
     "status",
     "is_launched",

@@ -22,8 +22,8 @@ import pandas as pd
 
 START = pd.Timestamp("2011-01-29")  # a Saturday, as in M5
 N_DAYS = 800
-# With horizon 28, 3 folds, step 28 the first backtest window starts here.
-FIRST_WINDOW_INDEX = N_DAYS - 84
+# With 6 consecutive 28-day windows ending on the last day, window 1 starts here.
+FIRST_WINDOW_INDEX = N_DAYS - 6 * 28
 
 STORES: dict[str, str] = {"CA_1": "CA", "TX_1": "TX", "WI_1": "WI", "CA_2": "CA"}
 CATEGORIES: dict[str, str] = {"FOODS": "FOODS_1", "HOBBIES": "HOBBIES_1", "HOUSEHOLD": "HOUSEHOLD_1"}

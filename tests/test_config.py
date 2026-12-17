@@ -81,8 +81,10 @@ def test_missing_section_is_rejected(raw: dict[str, Any], section: str) -> None:
         ("data", "freq", "W"),
         ("inventory", "service_level", 1.0),
         ("inventory", "service_level", 0.2),
-        ("backtest", "n_folds", 0),
-        ("metrics", "primary", "mape"),
+        ("backtest", "n_windows", 0),
+        ("metrics", "primary", ["mape"]),
+        ("metrics", "primary", []),
+        ("inventory", "uncertainty_source", "assumed_cv"),
     ],
 )
 def test_invalid_values_are_rejected(raw: dict[str, Any], section: str, key: str, value: Any) -> None:
@@ -131,4 +133,122 @@ def test_invalid_m5_settings_rejected(raw: dict[str, Any], key: str, value: Any)
     bad = copy.deepcopy(raw)
     bad["data"]["m5"][key] = value
     with pytest.raises(ConfigError):
+        parse_config(bad)
+
+
+# --- backtest -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("changes", "match"),
+    [
+        ({"window_days": 14}, "must equal forecast.horizon_days"),
+        ({"tuning_windows": [1, 2, 3, 4]}, "both tuning and reporting"),
+        ({"tuning_windows": [1, 2]}, "exactly 1..6"),
+        ({"tuning_windows": [1, 2, 4], "reporting_windows": [3, 5, 6]}, "before every reporting"),
+        ({"step_days": 28}, "Unknown keys"),
+    ],
+)
+def test_invalid_backtest_rejected(raw: dict[str, Any], changes: dict[str, Any], match: str) -> None:
+    bad = copy.deepcopy(raw)
+    bad["backtest"].update(changes)
+    with pytest.raises(ConfigError, match=match):
+        parse_config(bad)
+
+
+# --- models ----------------------------------------------------------------------
+
+
+def test_models_are_exactly_the_four_chosen() -> None:
+    m = load_config(CONFIG_PATH).models
+    assert m.seasonal_naive.season_length_days == 7
+    assert m.sarimax.order == (1, 0, 1) and m.sarimax.seasonal_order == (1, 0, 1, 7)
+    assert m.random_forest.n_estimators > 0
+    assert m.xgboost.objective == "reg:tweedie"
+
+
+@pytest.mark.parametrize("name", ["ets", "naive", "moving_average"])
+def test_unknown_model_rejected(raw: dict[str, Any], name: str) -> None:
+    bad = copy.deepcopy(raw)
+    bad["models"][name] = {}
+    with pytest.raises(ConfigError, match="Unknown keys in 'models'"):
+        parse_config(bad)
+
+
+@pytest.mark.parametrize("name", ["seasonal_naive", "sarimax", "random_forest", "xgboost"])
+def test_missing_model_rejected(raw: dict[str, Any], name: str) -> None:
+    bad = copy.deepcopy(raw)
+    del bad["models"][name]
+    with pytest.raises(ConfigError, match="Missing keys in 'models'"):
+        parse_config(bad)
+
+
+@pytest.mark.parametrize(
+    ("model", "key", "value"),
+    [
+        ("seasonal_naive", "season_length_days", 0),
+        ("sarimax", "order", [1, 0]),
+        ("sarimax", "order", [1, -1, 1]),
+        ("sarimax", "seasonal_order", [1, 0, 1, 1]),
+        ("sarimax", "trend", "quadratic"),
+        ("sarimax", "enforce_stationarity", "no"),
+        ("sarimax", "maxiter", 0),
+        ("random_forest", "n_estimators", 0),
+        ("random_forest", "max_depth", 0),
+        ("random_forest", "max_features", 1.5),
+        ("random_forest", "max_features", "all"),
+        ("random_forest", "n_jobs", 0),
+        ("xgboost", "learning_rate", 0),
+        ("xgboost", "subsample", 1.2),
+        ("xgboost", "objective", "reg:absoluteerror"),
+        ("xgboost", "tweedie_variance_power", 2.0),
+        ("xgboost", "early_stopping_rounds", 500),
+        ("xgboost", "max_leaves", 31),  # unknown key = likely typo
+    ],
+)
+def test_invalid_model_settings_rejected(raw: dict[str, Any], model: str, key: str, value: Any) -> None:
+    bad = copy.deepcopy(raw)
+    bad["models"][model][key] = value
+    with pytest.raises(ConfigError):
+        parse_config(bad)
+
+
+def test_random_forest_accepts_null_depth_and_named_max_features(raw: dict[str, Any]) -> None:
+    ok = copy.deepcopy(raw)
+    ok["models"]["random_forest"].update({"max_depth": None, "max_features": "sqrt"})
+    rf = parse_config(ok).models.random_forest
+    assert rf.max_depth is None and rf.max_features == "sqrt"
+
+
+# --- metrics and inventory ------------------------------------------------------------
+
+
+def test_primary_metrics_are_wape_and_rmsse() -> None:
+    m = load_config(CONFIG_PATH).metrics
+    assert m.primary == ("wape", "rmsse")
+    assert m.secondary == ("mae", "bias")
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("primary", ["wape", "mase"]),
+        ("secondary", ["mae", "rmse"]),
+        ("secondary", ["mae", "wape"]),
+        ("rmsse_scale_lag_days", 0),
+        ("rmsse_aggregation", "median"),
+    ],
+)
+def test_invalid_metrics_rejected(raw: dict[str, Any], key: str, value: Any) -> None:
+    bad = copy.deepcopy(raw)
+    bad["metrics"][key] = value
+    with pytest.raises(ConfigError):
+        parse_config(bad)
+
+
+def test_uncertainty_source_is_validated(raw: dict[str, Any]) -> None:
+    assert load_config(CONFIG_PATH).inventory.uncertainty_source == "backtest_residuals"
+    bad = copy.deepcopy(raw)
+    bad["inventory"]["uncertainty_source"] = "backtest_residual"  # typo
+    with pytest.raises(ConfigError, match="uncertainty_source"):
         parse_config(bad)

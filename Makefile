@@ -6,7 +6,7 @@ PY := $(VENV)/bin/python
 PIP := $(VENV)/bin/pip
 
 .DEFAULT_GOAL := help
-.PHONY: help setup test check-config data eda clean clean-outputs
+.PHONY: help setup test check-config data check-data eda clean clean-outputs
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -26,6 +26,9 @@ check-config: ## Validate config.yaml (types, horizon, leakage guards)
 
 data: ## Build the M5 panel from data/raw (parquet + validation report)
 	$(PY) -m stocksense.data.pipeline config.yaml
+
+check-data: ## Check the real panel: 90 series, dates, 174,690 rows; list store zero days
+	$(PY) scripts/check_real_output.py config.yaml
 
 eda: ## Execute the EDA notebook in place on the processed panel
 	cd notebooks && ../$(VENV)/bin/jupyter nbconvert --to notebook --execute --inplace 01_eda.ipynb

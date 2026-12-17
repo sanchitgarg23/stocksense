@@ -1,8 +1,14 @@
-"""Rolling-origin backtest folds.
+"""Backtest windows: the single definition of where evaluation happens.
 
-This is the single definition of where backtest windows fall. The data
-pipeline uses it to rank items only on data before the first window; the
-evaluation phase will use it to train and score each fold.
+Design (locked in config.yaml): `n_windows` consecutive, non-overlapping
+windows of `window_days` each, the last one ending on the last sales date.
+Windows are numbered 1..n from oldest to newest. Each window's model may use
+only data up to its origin (the day before the window starts). Tuning windows
+are for choosing models and settings; reporting windows are scored once for
+the final, published results.
+
+The data pipeline also uses window 1's origin as the cutoff for ranking items,
+so series selection never sees any backtest window.
 """
 
 from __future__ import annotations
@@ -13,61 +19,70 @@ import pandas as pd
 
 from stocksense.config import Config
 
+ROLE_TUNING = "tuning"
+ROLE_REPORTING = "reporting"
+
 
 @dataclass(frozen=True)
-class Fold:
-    """One backtest fold. Training data: dates <= origin. Test: test_start..test_end."""
+class Window:
+    """One backtest window. Training data: dates <= origin. Test: test_start..test_end."""
 
-    index: int
+    number: int  # 1 = oldest
+    role: str  # 'tuning' | 'reporting'
     origin: pd.Timestamp
     test_start: pd.Timestamp
     test_end: pd.Timestamp
 
 
-def backtest_folds(
+def backtest_windows(
     first_date: pd.Timestamp,
     last_date: pd.Timestamp,
-    horizon_days: int,
-    n_folds: int,
-    step_days: int,
+    n_windows: int,
+    window_days: int,
+    tuning_windows: tuple[int, ...],
+    reporting_windows: tuple[int, ...],
     min_train_days: int,
-) -> list[Fold]:
-    """Return folds ordered oldest first. The newest fold's test window ends on last_date."""
+) -> list[Window]:
+    """Return windows ordered oldest first; window n ends on last_date."""
+    if sorted(tuning_windows + reporting_windows) != list(range(1, n_windows + 1)):
+        raise ValueError("Tuning and reporting windows must together be exactly 1..n_windows")
     first_date = pd.Timestamp(first_date).normalize()
     last_date = pd.Timestamp(last_date).normalize()
     one_day = pd.Timedelta(days=1)
-    folds: list[Fold] = []
-    for k in range(n_folds):
-        steps_back = n_folds - 1 - k
-        origin = last_date - pd.Timedelta(days=horizon_days + steps_back * step_days)
-        folds.append(
-            Fold(
-                index=k,
-                origin=origin,
-                test_start=origin + one_day,
-                test_end=origin + pd.Timedelta(days=horizon_days),
+    windows: list[Window] = []
+    for number in range(1, n_windows + 1):
+        test_end = last_date - pd.Timedelta(days=window_days * (n_windows - number))
+        test_start = test_end - pd.Timedelta(days=window_days - 1)
+        windows.append(
+            Window(
+                number=number,
+                role=ROLE_TUNING if number in tuning_windows else ROLE_REPORTING,
+                origin=test_start - one_day,
+                test_start=test_start,
+                test_end=test_end,
             )
         )
-    train_days = (folds[0].origin - first_date).days + 1
+    train_days = (windows[0].origin - first_date).days + 1
     if train_days < min_train_days:
         raise ValueError(
-            f"First backtest fold has {train_days} training days; "
-            f"backtest.min_train_days requires {min_train_days}."
+            f"Window 1 has {train_days} training days; backtest.min_train_days requires {min_train_days}."
         )
-    return folds
+    return windows
 
 
-def folds_from_config(cfg: Config, first_date: pd.Timestamp, last_date: pd.Timestamp) -> list[Fold]:
-    return backtest_folds(
+def windows_from_config(cfg: Config, first_date: pd.Timestamp, last_date: pd.Timestamp) -> list[Window]:
+    b = cfg.backtest
+    return backtest_windows(
         first_date=first_date,
         last_date=last_date,
-        horizon_days=cfg.forecast.horizon_days,
-        n_folds=cfg.backtest.n_folds,
-        step_days=cfg.backtest.step_days,
-        min_train_days=cfg.backtest.min_train_days,
+        n_windows=b.n_windows,
+        window_days=b.window_days,
+        tuning_windows=b.tuning_windows,
+        reporting_windows=b.reporting_windows,
+        min_train_days=b.min_train_days,
     )
 
 
 def selection_cutoff(cfg: Config, first_date: pd.Timestamp, last_date: pd.Timestamp) -> pd.Timestamp:
-    """Last date usable for choosing series: the first fold's origin."""
-    return folds_from_config(cfg, first_date, last_date)[0].origin
+    """Last date usable for choosing series: window 1's origin."""
+    return windows_from_config(cfg, first_date, last_date)[0].origin

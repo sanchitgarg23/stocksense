@@ -26,7 +26,7 @@ This runs `python -m stocksense.data.pipeline config.yaml` and writes:
 |---|---|
 | `data/processed/m5_panel.parquet` | one row per series per day (schema below) |
 | `data/processed/m5_selected_series.csv` | the chosen items, their rank and pre-cutoff volume |
-| `artifacts/reports/data_validation.json` | every validation count, the ranking cutoff and backtest windows |
+| `artifacts/reports/data_validation.json` | every validation count, the longest price gap per series, the ranking cutoff and backtest windows |
 
 All settings (stores, categories, N, file names) are in `config.yaml` under `data.m5`.
 
@@ -34,8 +34,9 @@ All settings (stores, categories, N, file names) are in `config.yaml` under `dat
 
 - Stores: `CA_1`, `TX_1`, `WI_1`. Categories: `FOODS`, `HOBBIES`, `HOUSEHOLD`.
 - Per store and category, the top 10 items by total units sold: 90 series.
-- **Ranking uses only days on or before the first backtest origin**, i.e.
-  strictly before the first backtest window (`stocksense.evaluation.folds`).
+- **Ranking uses only days before backtest window 1** (on or before its
+  origin, `stocksense.evaluation.folds`). With the locked backtest that is
+  2015-12-06 and earlier.
   Ranking on full history would favour items that happened to sell well
   inside the evaluation windows, which flatters the backtest. A test plants
   such an item and checks it is not chosen.
@@ -52,7 +53,7 @@ All settings (stores, categories, N, file names) are in `config.yaml` under `dat
 | `snap` | SNAP day for the store's own state |
 | `sell_price` | weekly price as published; NaN when M5 has no price row |
 | `price` | `sell_price` forward-filled within the series after launch (past values only) |
-| `price_imputed` | `price` came from forward-filling |
+| `price_was_filled` | `price` came from forward-filling (no published price that day) |
 | `units_sold` | units sold; **NaN before launch** |
 | `status` | `not_launched`, `zero_sales` or `sold` |
 | `is_launched`, `launch_date` | launch = earlier of first priced day and first day with sales |
@@ -83,8 +84,37 @@ Hard failures (the run stops, and the report is still written with `errors`):
   launch, series that never launch, a selection/panel mismatch
 
 Counted, not failing: prices missing before launch (expected), price gaps after
-launch (forward-filled and flagged), series with sales before their first price,
+launch (forward-filled and flagged with `price_was_filled`), the longest price
+gap per series (`price_gaps_by_series`: longest run of launched days without a
+published price, missing days, filled days), series with sales before their first price,
 launched rows with no price yet, and store zero days.
+
+## Backtest windows
+
+Locked in `config.yaml`: 6 consecutive, non-overlapping 28-day windows ending on
+the last sales date (2016-05-22 in `sales_train_evaluation.csv`).
+
+| Window | Role | Dates |
+|---|---|---|
+| 1 | tuning | 2015-12-07 to 2016-01-03 |
+| 2 | tuning | 2016-01-04 to 2016-01-31 |
+| 3 | tuning | 2016-02-01 to 2016-02-28 |
+| 4 | reporting | 2016-02-29 to 2016-03-27 |
+| 5 | reporting | 2016-03-28 to 2016-04-24 |
+| 6 | reporting | 2016-04-25 to 2016-05-22 |
+
+Tuning windows (1-3) choose models and settings. Reporting windows (4-6) are
+scored once, at the end, and only their results are published.
+`tests/test_backtest_windows.py` pins these dates.
+
+## Checking the real output
+
+After `make data`, run `make check-data` (`scripts/check_real_output.py`). It
+compares the panel with the specification: 90 series, 30 per store, 10 per
+store and category, dates 2011-01-29 to 2016-05-22, and 174,690 rows with
+pre-launch rows kept. It also lists store-wide zero-sales days by date. Any
+mismatch fails the command. The expected values are fixed in
+`stocksense.data.acceptance` and must not be changed to make a run pass.
 
 ## Sales are not demand
 

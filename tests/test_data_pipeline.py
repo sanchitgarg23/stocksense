@@ -15,7 +15,7 @@ from stocksense.config import Config
 from stocksense.data.m5 import load_raw, sales_date_range, select_series
 from stocksense.data.pipeline import PipelineOutput, build, run
 from stocksense.data.validate import DataValidationError
-from stocksense.evaluation.folds import backtest_folds, folds_from_config
+from stocksense.evaluation.folds import windows_from_config
 
 STORES = ("CA_1", "TX_1", "WI_1")
 CATS = ("FOODS", "HOBBIES", "HOUSEHOLD")
@@ -27,23 +27,6 @@ def _date(index: int) -> pd.Timestamp:
 
 def _series(panel: pd.DataFrame, store: str, item: str) -> pd.DataFrame:
     return panel[panel["series_id"] == f"{item}_{store}"].sort_values("date").reset_index(drop=True)
-
-
-# --- folds -------------------------------------------------------------------
-
-
-def test_folds_end_on_last_date_and_step_back() -> None:
-    folds = backtest_folds(pd.Timestamp("2020-01-01"), pd.Timestamp("2021-12-31"), 28, 3, 28, 365)
-    assert folds[-1].test_end == pd.Timestamp("2021-12-31")
-    assert [f.index for f in folds] == [0, 1, 2]
-    assert all((b.origin - a.origin).days == 28 for a, b in zip(folds, folds[1:]))
-    assert all(f.test_start == f.origin + pd.Timedelta(days=1) for f in folds)
-    assert all((f.test_end - f.origin).days == 28 for f in folds)
-
-
-def test_folds_reject_short_history() -> None:
-    with pytest.raises(ValueError, match="min_train_days"):
-        backtest_folds(pd.Timestamp("2021-01-01"), pd.Timestamp("2021-06-30"), 28, 3, 28, 365)
 
 
 # --- selection ---------------------------------------------------------------
@@ -71,7 +54,7 @@ def test_selection_ignores_sales_inside_backtest_windows(make_dataset: Callable[
     m5 = cfg.data.m5
     raw = load_raw(cfg.paths.raw_dir, m5.sales_files, m5.calendar_file, m5.prices_file, m5.stores)
     first, last = sales_date_range(raw)
-    cutoff = folds_from_config(cfg, first, last)[0].origin
+    cutoff = windows_from_config(cfg, first, last)[0].origin
 
     honest = select_series(raw, m5.stores, m5.categories, TEST_TOP_N, cutoff)
     assert syn.SPIKER not in set(honest["item_id"])
@@ -129,7 +112,7 @@ def test_prices_joined_by_week(panel: pd.DataFrame) -> None:
     week = (s["date"] - syn.START).dt.days // 7
     expected = np.round(syn.base_price("FOODS_1_001") * np.where(week % 10 == 5, syn.DISCOUNT, 1.0), 2)
     np.testing.assert_allclose(s["sell_price"].to_numpy(), expected)
-    assert not s["price_imputed"].any()
+    assert not s["price_was_filled"].any()
 
 
 # --- launch status --------------------------------------------------------------
@@ -161,10 +144,10 @@ def test_price_gap_is_forward_filled_and_flagged(panel: pd.DataFrame) -> None:
     week = (s["date"] - syn.START).dt.days // 7
     gap = s[week.isin(syn.GAP_WEEKS)]
     assert gap["sell_price"].isna().all()
-    assert gap["price_imputed"].all()
+    assert gap["price_was_filled"].all()
     last_before_gap = s.loc[week == min(syn.GAP_WEEKS) - 1, "sell_price"].iloc[-1]
     assert (gap["price"] == last_before_gap).all()
-    assert not s.loc[~week.isin(syn.GAP_WEEKS), "price_imputed"].any()
+    assert not s.loc[~week.isin(syn.GAP_WEEKS), "price_was_filled"].any()
 
 
 def test_sales_before_first_price_launch_the_series(pipeline_output: PipelineOutput) -> None:
@@ -186,7 +169,7 @@ def test_clean_fixture_passes_with_expected_counts(pipeline_output: PipelineOutp
     for key in ("panel_duplicate_rows", "panel_missing_dates", "panel_negative_sales", "raw_duplicate_price_keys"):
         assert r[key] == 0
     assert r["n_series"] == len(STORES) * len(CATS) * TEST_TOP_N
-    assert r["price_imputed_rows"] == 7 * len(syn.GAP_WEEKS)
+    assert r["price_filled_rows"] == 7 * len(syn.GAP_WEEKS)
     assert r["series_launched_after_first_date"] == 1
     assert {d["date"] for d in r["store_zero_days"]} == {"2011-12-25", "2012-12-25"}
     assert r["rows_not_launched"] + r["rows_zero_sales"] + r["rows_sold"] == r["n_rows"]
@@ -251,3 +234,38 @@ def test_outputs_written_and_parquet_round_trips(pipeline_output: PipelineOutput
     assert len(sel) == len(out.selection)
     report = json.loads(out.report_path.read_text())
     assert report["n_rows"] == len(out.panel)
+
+
+# --- price gaps ---------------------------------------------------------------------
+
+
+def test_longest_price_gap_reported_per_series(pipeline_output: PipelineOutput) -> None:
+    gaps = pipeline_output.report["price_gaps_by_series"]
+    assert set(gaps) == set(pipeline_output.panel["series_id"])
+
+    gap_series = f"{syn.PRICE_GAP[1]}_{syn.PRICE_GAP[0]}"
+    assert gaps[gap_series] == {
+        "longest_gap_days": 7 * len(syn.GAP_WEEKS),
+        "missing_price_days": 7 * len(syn.GAP_WEEKS),
+        "filled_days": 7 * len(syn.GAP_WEEKS),
+    }
+    # Sold before its first price: a gap at the start that nothing can fill.
+    early = f"{syn.SALE_BEFORE_PRICE[1]}_{syn.SALE_BEFORE_PRICE[0]}"
+    assert gaps[early] == {
+        "longest_gap_days": 7 * syn.FIRST_PRICED_WEEK,
+        "missing_price_days": 7 * syn.FIRST_PRICED_WEEK,
+        "filled_days": 0,
+    }
+    # Launch is the first priced day here, so no gap.
+    late = f"{syn.LATE_LAUNCH[1]}_{syn.LATE_LAUNCH[0]}"
+    assert gaps[late]["longest_gap_days"] == 0
+
+    report = pipeline_output.report
+    assert report["longest_price_gap_days"] == 7 * syn.FIRST_PRICED_WEEK
+    assert report["longest_price_gap_series"] == early
+
+
+def test_price_was_filled_only_where_a_past_price_exists(panel: pd.DataFrame) -> None:
+    filled = panel[panel["price_was_filled"]]
+    assert filled["sell_price"].isna().all() and filled["price"].notna().all() and filled["is_launched"].all()
+    assert not panel.loc[panel["sell_price"].notna(), "price_was_filled"].any()

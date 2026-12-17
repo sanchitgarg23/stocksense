@@ -16,7 +16,7 @@ import pandas as pd
 from stocksense.config import Config, load_config
 from stocksense.data.m5 import build_long_panel, load_raw, sales_date_range, select_series
 from stocksense.data.validate import DataValidationError, validate_panel, validate_raw
-from stocksense.evaluation.folds import folds_from_config
+from stocksense.evaluation.folds import windows_from_config
 
 
 @dataclass(frozen=True)
@@ -41,16 +41,22 @@ def build(cfg: Config) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
     result.raise_if_errors()  # do not reshape data that is already broken
 
     first_date, last_date = sales_date_range(raw)
-    folds = folds_from_config(cfg, first_date, last_date)
-    cutoff = folds[0].origin
+    windows = windows_from_config(cfg, first_date, last_date)
+    cutoff = windows[0].origin
     selection = select_series(raw, m5.stores, m5.categories, m5.top_n_per_category, cutoff)
     panel = build_long_panel(raw, selection)
 
     validate_panel(panel, selection, result)
     result.report["ranking_cutoff"] = cutoff.date().isoformat()
     result.report["backtest_windows"] = [
-        {"fold": f.index, "origin": f.origin.date().isoformat(), "test_start": f.test_start.date().isoformat(), "test_end": f.test_end.date().isoformat()}
-        for f in folds
+        {
+            "window": w.number,
+            "role": w.role,
+            "origin": w.origin.date().isoformat(),
+            "test_start": w.test_start.date().isoformat(),
+            "test_end": w.test_end.date().isoformat(),
+        }
+        for w in windows
     ]
     result.report["errors"] = list(result.errors)
     result.raise_if_errors()
@@ -88,8 +94,8 @@ def load_panel(cfg: Config) -> pd.DataFrame:
 
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
-    cfg = load_config(args[0] if args else "config.yaml")
     try:
+        cfg = load_config(args[0] if args else "config.yaml")
         out = run(cfg)
     except (DataValidationError, FileNotFoundError, ValueError) as exc:
         print(f"Data pipeline failed: {exc}", file=sys.stderr)

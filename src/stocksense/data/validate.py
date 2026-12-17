@@ -20,6 +20,7 @@ from stocksense.data.m5 import (
     STATUS_ZERO,
     M5Raw,
     day_to_date,
+    price_gap_summary,
 )
 
 
@@ -139,6 +140,18 @@ def validate_panel(panel: pd.DataFrame, selection: pd.DataFrame, result: Validat
     )
     launched_zero = panel.loc[launched, "status"].eq(STATUS_ZERO)
 
+    gaps = price_gap_summary(panel)
+    worst = gaps.sort_values(["longest_gap_days", "series_id"], ascending=[False, True]).iloc[0]
+    res.report["longest_price_gap_days"] = int(worst["longest_gap_days"])
+    res.report["longest_price_gap_series"] = str(worst["series_id"]) if worst["longest_gap_days"] > 0 else None
+    res.report["price_gaps_by_series"] = {
+        str(r.series_id): {
+            "longest_gap_days": int(r.longest_gap_days),
+            "missing_price_days": int(r.missing_price_days),
+            "filled_days": int(r.filled_days),
+        }
+        for r in gaps.itertuples(index=False)
+    }
     res.report.update(
         {
             "n_series": int(len(found)),
@@ -153,7 +166,7 @@ def validate_panel(panel: pd.DataFrame, selection: pd.DataFrame, result: Validat
             "series_with_sales_before_first_price": int(sold_before_priced.sum()),
             "price_missing_before_launch": int((~launched & panel["sell_price"].isna()).sum()),
             "price_missing_after_launch": int((launched & panel["sell_price"].isna()).sum()),
-            "price_imputed_rows": int(panel["price_imputed"].sum()),
+            "price_filled_rows": int(panel["price_was_filled"].sum()),
             "launched_rows_without_price": int((launched & panel["price"].isna()).sum()),
             "store_zero_days": [
                 {"store_id": s, "date": d.date().isoformat()} for s, d in zero_days.itertuples(index=False)
