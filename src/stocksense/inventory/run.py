@@ -213,38 +213,60 @@ def run(cfg: Config, progress: Any = print) -> dict[str, Any]:
             "best_baseline": best_base, "rules": rules, "sim": sim, "threshold": thr}
 
 
-def tradeoff_chart(cfg: Config, res: dict[str, Any], path: Path) -> None:
+def tradeoff_chart(cfg: Config, tradeoff: pd.DataFrame, selected: str, baseline: str, n_series: int, path: Path) -> None:
+    """Fill rate against average stock at each compared service level (default lead time)."""
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
 
     from stocksense import viz
 
     viz.apply_style()
-    fig, ax = plt.subplots(figsize=(8, 5))
-    t = res["tradeoff"][res["tradeoff"]["lead_time"] == cfg.inventory.default_lead_time_days]
-    focus = {res["selected"]: viz.SLOTS[0], res["best_baseline"]: viz.SLOTS[1]}
+    fig, ax = plt.subplots(figsize=(8.5, 5.2))
+    t = tradeoff[tradeoff["lead_time"] == cfg.inventory.default_lead_time_days]
+    focus = {selected: (viz.SLOTS[0], -15), baseline: (viz.SLOTS[1], 9)}
     for m in ALL_MODELS:
-        d = t[t["model"] == m].sort_values("service_level")
-        color = focus.get(m, MUTED)
-        ax.plot(d["avg_stock_units"], d["fill_rate"], marker="o", markersize=5 if m not in focus else 7,
-                color=color, linewidth=2 if m in focus else 1.2, label=m, zorder=3 if m in focus else 2)
         if m in focus:
-            for _, r in d.iterrows():
-                ax.annotate(f"{r['service_level']:.0%}", (r["avg_stock_units"], r["fill_rate"]), xytext=(0, -14),
-                            textcoords="offset points", ha="center", fontsize=8, color=viz.TEXT_SECONDARY)
-    viz.label_line_ends(ax, list(ALL_MODELS))
-    ax.set_xlabel(f"Average stock on hand, all {len(res['sim'].series)} series (units, simulated)")
+            continue
+        d = t[t["model"] == m].sort_values("service_level")
+        ax.plot(d["avg_stock_units"], d["fill_rate"], marker="o", markersize=4, color=MUTED, linewidth=1, zorder=2)
+    for m, (color, dy) in focus.items():
+        d = t[t["model"] == m].sort_values("service_level")
+        ax.plot(d["avg_stock_units"], d["fill_rate"], marker="o", markersize=8, color=color, linewidth=2, zorder=3,
+                markeredgecolor="white", markeredgewidth=2)
+        for _, r in d.iterrows():
+            ax.annotate(f"{r['service_level']:.0%}", (r["avg_stock_units"], r["fill_rate"]), xytext=(0, dy),
+                        textcoords="offset points", ha="center", va="center", fontsize=8, color=viz.TEXT_SECONDARY)
+        last = d.iloc[-1]
+        ax.annotate(m, (last["avg_stock_units"], last["fill_rate"]), xytext=(9, 0), textcoords="offset points",
+                    va="center", ha="left", fontsize=9, color=viz.TEXT_PRIMARY)
+    ax.legend(handles=[Line2D([], [], color=c, marker="o", linewidth=2, label=m) for m, (c, _) in focus.items()]
+              + [Line2D([], [], color=MUTED, marker="o", markersize=4, linewidth=1,
+                        label="other models (" + ", ".join(m for m in ALL_MODELS if m not in focus) + ")")],
+              loc="lower right", fontsize=8, frameon=False)
+    ax.set_xlabel(f"Average stock on hand, all {n_series} series (units, simulated)")
     ax.set_ylabel("Fill rate (share of demand sold)")
-    ax.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=0))
+    ax.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=1))
+    ax.margins(x=0.12, y=0.08)
     ax.set_title("Fill rate against average stock, windows 4-6 (simulated)")
     fig.text(0.01, 0.01, f"Each point is a service level ({', '.join(f'{s:.0%}' for s in cfg.inventory.service_levels_compared)}); "
              f"lead time {cfg.inventory.default_lead_time_days} days. Sales may understate demand when stockouts occur.",
              fontsize=8, color=viz.TEXT_SECONDARY)
-    fig.tight_layout(rect=(0, 0.04, 0.9, 1))
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
     fig.savefig(path)
     plt.close(fig)
+
+
+def redraw_chart(cfg: Config) -> Path:
+    """Redraw the trade-off chart from the saved inventory metrics (no forecasting or simulation)."""
+    o, rd = cfg.inventory.outputs, cfg.paths.reports_dir
+    m = json.loads((rd / o["inventory_metrics"]).read_text(encoding="utf-8"))
+    t = pd.DataFrame(m["simulation"]["tradeoff"])
+    path = rd / o["tradeoff_chart"]
+    tradeoff_chart(cfg, t, m["selected_model"], m["best_baseline"], int(t["series"].iloc[0]), path)
+    return path
 
 
 def _pct(x: float) -> str:
@@ -336,7 +358,7 @@ def write_outputs(cfg: Config, res: dict[str, Any]) -> str:
     res["daily"].to_parquet(rd / o["simulation_daily"], index=False)
     res["per_series"].to_csv(rd / o["simulation_series"], index=False)
     res["summary"].to_csv(rd / o["simulation_summary"], index=False)
-    tradeoff_chart(cfg, res, rd / o["tradeoff_chart"])
+    tradeoff_chart(cfg, res["tradeoff"], res["selected"], res["best_baseline"], len(res["sim"].series), rd / o["tradeoff_chart"])
     rec = lambda d: d.to_dict(orient="records")  # noqa: E731
     metrics = {
         "selected_model": res["selected"], "best_baseline": res["best_baseline"], "simulated": True,
@@ -361,7 +383,11 @@ def write_outputs(cfg: Config, res: dict[str, Any]) -> str:
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     try:
-        cfg = load_config(Path(args[0] if args else "config.yaml"))
+        paths = [a for a in args if not a.startswith("--")]
+        cfg = load_config(Path(paths[0] if paths else "config.yaml"))
+        if "--chart-only" in args:
+            print(f"Chart redrawn from saved metrics: {redraw_chart(cfg)}")
+            return 0
         res = run(cfg, progress=lambda s: print(s, flush=True))
         report = write_outputs(cfg, res)
     except (ConfigError, FileNotFoundError, ValueError, FrozenSelectionError, InventoryCheckFailed) as exc:

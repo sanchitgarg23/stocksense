@@ -171,6 +171,14 @@ rounded numbers, and `bun test web/src` checks that the browser reproduces it.
 Items keep their real M5 IDs. M5 publishes no product names, and none are
 invented.
 
+## Changes after the phase4-frozen tag
+
+- The fill-rate/stock chart rounded its y-axis to whole percents (three ticks
+  read "98%") and its line-end labels collided, hiding the selected model and
+  the baseline. The chart code was fixed and the chart redrawn from the saved
+  `inventory_metrics.json` (`python -m stocksense.inventory.run --chart-only`).
+  No forecast, rule, simulation or number changed.
+
 ## Limits
 
 - **Sales, not demand.** Days with lost sales in the real data are invisible,

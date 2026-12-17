@@ -145,7 +145,10 @@ def test_inventory_outputs(ran) -> None:
     assert set(res["tradeoff"]["service_level"]) == set(cfg.inventory.service_levels_compared)
     assert set(res["tradeoff"]["lead_time"]) == set(cfg.inventory.lead_times_compared)
     assert "Cost bootstrap" in report and "Shift warning" in report
-    assert (cfg.paths.reports_dir / cfg.inventory.outputs["tradeoff_chart"]).stat().st_size > 0
+    chart = cfg.paths.reports_dir / cfg.inventory.outputs["tradeoff_chart"]
+    assert chart.stat().st_size > 0
+    chart.unlink()
+    assert inventory.redraw_chart(cfg) == chart and chart.stat().st_size > 0   # from saved metrics only
 
 
 def test_shift_flag_does_not_change_forecasts(ran) -> None:
