@@ -73,7 +73,7 @@ src/stocksense/
   export/               JSON for the frontend
 tests/                  pytest suite (m5_synthetic.py = M5-format fixture)
 docs/data.md            dataset, schema, validation, backtest windows, caveats
-scripts/                thin CLIs (check_real_output.py)
+scripts/                thin CLIs (download_data, check_real_output, verify_real_data)
 data/{raw,interim,processed}/   data (git-ignored)
 artifacts/{models,reports}/     run outputs (git-ignored)
 notebooks/              exploration only
@@ -86,6 +86,9 @@ web/                    Next.js static site; reads web/public/data/*.json
 - `make test` — run pytest
 - `make check-config` — validate config.yaml
 - `make data` — build the M5 panel (needs the Kaggle files in data/raw/)
+- `make download` — fetch the M5 archive from Zenodo (MD5-checked) into data/raw/
+- `make all-data` — download → data → check-data → eda, stopping at the first failure
+- `make verify-data` — independently re-check the panel against the raw CSVs
 - `make check-data` — check the real panel against the specification
 - `make eda` — execute notebooks/01_eda.ipynb
 - `make help` — list all targets

@@ -1,18 +1,41 @@
 # Data: M5 Forecasting - Accuracy
 
-## Source
+## Source and credits
 
-Kaggle competition "M5 Forecasting - Accuracy" (Walmart unit sales). Download it
-yourself, accept the competition rules on Kaggle, and unzip into `data/raw/`:
+- **Data origin:** Walmart. The data covers daily unit sales, prices and a
+  calendar for stores in California, Texas and Wisconsin. Walmart provided it
+  for the **M5 Forecasting competition**, organised by the Makridakis Open
+  Forecasting Center (University of Nicosia) and hosted on Kaggle as
+  [M5 Forecasting - Accuracy](https://www.kaggle.com/competitions/m5-forecasting-accuracy).
+- **Use terms:** the
+  [Kaggle competition rules](https://www.kaggle.com/competitions/m5-forecasting-accuracy/rules)
+  govern use of the data. Read them before publishing anything derived from it.
+- **Download source:** a mirror of the Kaggle files on Zenodo,
+  [record 12636070](https://zenodo.org/records/12636070)
+  (DOI [10.5281/zenodo.12636070](https://doi.org/10.5281/zenodo.12636070)),
+  file `m5-forecasting-accuracy.zip`, 48,009,163 bytes,
+  MD5 `86f57416a314197f40a17cc6fc60cbb4`. The Zenodo record names Kaggle as
+  creator and lists a CC-BY-4.0 licence. That licence is the uploader's
+  label; the Kaggle rules above are the original terms.
+
+## Getting the data
 
 ```
-data/raw/sales_train_evaluation.csv   (or sales_train_validation.csv)
-data/raw/calendar.csv
-data/raw/sell_prices.csv
+make download     # or: make all-data  (download -> data -> check-data -> eda)
 ```
 
-Raw files are git-ignored and must never be committed. Check the competition's
-rules before publishing anything derived from them.
+`scripts/download_data.py` (logic in `stocksense.data.download`, settings in
+`config.yaml` under `data.m5.download`):
+
+- downloads the archive into `data/raw/`, retrying a failed download 3 times;
+- checks the MD5; if it is wrong, deletes the file and stops;
+- extracts only `sales_train_evaluation.csv`, `calendar.csv` and
+  `sell_prices.csv`, each checked against the archive's CRC-32;
+- skips everything when the archive and the three files are already valid;
+- stops with the exact error if Zenodo is unreachable or a file is missing.
+  It never falls back to other data.
+
+Raw files and the archive are git-ignored and must never be committed.
 
 ## Building the panel
 
@@ -106,6 +129,20 @@ the last sales date (2016-05-22 in `sales_train_evaluation.csv`).
 Tuning windows (1-3) choose models and settings. Reporting windows (4-6) are
 scored once, at the end, and only their results are published.
 `tests/test_backtest_windows.py` pins these dates.
+
+## Independent verification
+
+`make verify-data` (`scripts/verify_real_data.py`) re-reads the raw CSVs with
+plain pandas. It imports no pipeline code, only the config loader. It:
+
+1. recomputes the top 10 items per store and category from sales up to
+   2015-12-06 and compares them with the panel and the selection file;
+2. compares total units per series, raw vs panel;
+3. compares sales, price, events and SNAP for 50 random series-days, using
+   `project.seed`, with launch dates recomputed from the raw files.
+
+It writes `artifacts/reports/independent_verification.json` and fails on any
+mismatch.
 
 ## Checking the real output
 

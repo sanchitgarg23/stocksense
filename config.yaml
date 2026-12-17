@@ -34,6 +34,17 @@ data:
     panel_file: m5_panel.parquet          # written to processed_dir
     selection_file: m5_selected_series.csv  # written to processed_dir
     validation_report_file: data_validation.json  # written to reports_dir
+    download:
+      # Mirror of the Kaggle files on Zenodo (record 12636070, DOI 10.5281/zenodo.12636070).
+      record_url: https://zenodo.org/records/12636070
+      url: https://zenodo.org/records/12636070/files/m5-forecasting-accuracy.zip?download=1
+      archive_file: m5-forecasting-accuracy.zip   # kept in raw_dir to re-verify later
+      md5: 86f57416a314197f40a17cc6fc60cbb4
+      size_bytes: 48009163
+      retries: 3                 # extra attempts after the first failed one
+      retry_wait_seconds: 5
+      timeout_seconds: 60
+      extract: [sales_train_evaluation.csv, calendar.csv, sell_prices.csv]
 
 forecast:
   horizon_days: 28

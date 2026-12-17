@@ -6,7 +6,7 @@ PY := $(VENV)/bin/python
 PIP := $(VENV)/bin/pip
 
 .DEFAULT_GOAL := help
-.PHONY: help setup test check-config data check-data eda clean clean-outputs
+.PHONY: help setup test check-config download data check-data verify-data eda all-data clean clean-outputs
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -24,14 +24,26 @@ test: ## Run the test suite
 check-config: ## Validate config.yaml (types, horizon, leakage guards)
 	$(PY) -m stocksense.config config.yaml
 
+download: ## Download the M5 archive from Zenodo, verify MD5, extract 3 CSVs into data/raw
+	$(PY) scripts/download_data.py config.yaml
+
 data: ## Build the M5 panel from data/raw (parquet + validation report)
 	$(PY) -m stocksense.data.pipeline config.yaml
 
 check-data: ## Check the real panel: 90 series, dates, 174,690 rows; list store zero days
 	$(PY) scripts/check_real_output.py config.yaml
 
+verify-data: ## Independently re-check the panel against the raw CSVs
+	$(PY) scripts/verify_real_data.py config.yaml
+
 eda: ## Execute the EDA notebook in place on the processed panel
 	cd notebooks && ../$(VENV)/bin/jupyter nbconvert --to notebook --execute --inplace 01_eda.ipynb
+
+all-data: ## download -> data -> check-data -> eda, stopping at the first failure
+	$(MAKE) download
+	$(MAKE) data
+	$(MAKE) check-data
+	$(MAKE) eda
 
 clean: ## Remove caches and build files
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +

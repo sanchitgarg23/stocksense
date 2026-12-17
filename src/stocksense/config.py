@@ -46,6 +46,19 @@ class PathsConfig:
 
 
 @dataclass(frozen=True)
+class DownloadConfig:
+    record_url: str
+    url: str
+    archive_file: str
+    md5: str
+    size_bytes: int
+    retries: int
+    retry_wait_seconds: int
+    timeout_seconds: int
+    extract: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class M5Config:
     sales_files: tuple[str, ...]
     calendar_file: str
@@ -56,6 +69,7 @@ class M5Config:
     panel_file: str
     selection_file: str
     validation_report_file: str
+    download: DownloadConfig
 
 
 @dataclass(frozen=True)
@@ -241,6 +255,36 @@ def _int_list(value: Any, length: int, name: str) -> tuple[int, ...]:
     return tuple(_non_negative_int(v, name) for v in value)
 
 
+def _parse_download(raw: dict[str, Any]) -> DownloadConfig:
+    where = "data.m5.download"
+    _exact_keys(
+        raw,
+        ("record_url", "url", "archive_file", "md5", "size_bytes", "retries", "retry_wait_seconds",
+         "timeout_seconds", "extract"),
+        where,
+    )
+    for key in ("record_url", "url"):
+        if not isinstance(raw[key], str) or not raw[key].startswith("https://"):
+            raise ConfigError(f"'{where}.{key}' must be an https:// URL, got {raw[key]!r}")
+    md5 = raw["md5"]
+    if not isinstance(md5, str) or len(md5) != 32 or any(c not in "0123456789abcdef" for c in md5):
+        raise ConfigError(f"'{where}.md5' must be 32 lowercase hex characters, got {md5!r}")
+    extract = _str_tuple(raw["extract"], f"{where}.extract")
+    if not extract or len(set(extract)) != len(extract) or any("/" in f or "\\" in f for f in extract):
+        raise ConfigError(f"'{where}.extract' must be a non-empty list of distinct plain file names")
+    return DownloadConfig(
+        record_url=raw["record_url"],
+        url=raw["url"],
+        archive_file=str(raw["archive_file"]),
+        md5=md5,
+        size_bytes=_positive_int(raw["size_bytes"], f"{where}.size_bytes"),
+        retries=_non_negative_int(raw["retries"], f"{where}.retries"),
+        retry_wait_seconds=_non_negative_int(raw["retry_wait_seconds"], f"{where}.retry_wait_seconds"),
+        timeout_seconds=_positive_int(raw["timeout_seconds"], f"{where}.timeout_seconds"),
+        extract=extract,
+    )
+
+
 def _parse_models(raw: dict[str, Any]) -> ModelsConfig:
     _exact_keys(raw, MODEL_NAMES, "models")
 
@@ -346,6 +390,7 @@ def parse_config(raw: dict[str, Any], root: Path | None = None) -> Config:
 
     d = _section(raw, "data")
     m = _section(d, "m5")
+    download = _parse_download(_section(m, "download"))
     m5 = M5Config(
         sales_files=_str_tuple(_require(m, "sales_files", "data.m5"), "data.m5.sales_files"),
         calendar_file=str(_require(m, "calendar_file", "data.m5")),
@@ -358,7 +403,12 @@ def parse_config(raw: dict[str, Any], root: Path | None = None) -> Config:
         panel_file=str(_require(m, "panel_file", "data.m5")),
         selection_file=str(_require(m, "selection_file", "data.m5")),
         validation_report_file=str(_require(m, "validation_report_file", "data.m5")),
+        download=download,
     )
+    if m5.calendar_file not in download.extract or m5.prices_file not in download.extract:
+        raise ConfigError("'data.m5.download.extract' must include the calendar and prices files")
+    if not set(m5.sales_files) & set(download.extract):
+        raise ConfigError("'data.m5.download.extract' must include one of 'data.m5.sales_files'")
     for name, values in (("sales_files", m5.sales_files), ("stores", m5.stores), ("categories", m5.categories)):
         if not values:
             raise ConfigError(f"'data.m5.{name}' must not be empty")
