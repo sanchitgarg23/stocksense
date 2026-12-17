@@ -1,8 +1,9 @@
-# Modelling design (Phase 2)
+# Modelling design (Phases 2-3)
 
-How forecasts are set up, which features each model may use, how results
-are scored, and what the results do not cover. Settings are in `config.yaml`.
-Numbers come from `make features` and `make baseline` and are written to
+How forecasts are set up, which features each model may use, how models are
+trained, tuned, frozen and scored, and what the results do not cover.
+Settings are in `config.yaml`. Numbers come from `make features`,
+`make baseline`, `make train` and `make compare` and are written to
 `artifacts/reports/`. This file contains no results.
 
 ## Forecast design: direct, in 4 buckets
@@ -80,9 +81,10 @@ Window dates come only from `stocksense.evaluation.folds` (see `docs/data.md`):
 reporting. For each window the model gets the panel up to its origin only.
 Not-launched days are excluded from training and scoring.
 
-Until Phase 3 model selection is final, only the seasonal-naive baseline
-may be scored on windows 4-6 (`evaluation.reporting_windows_open_for`).
-`run_backtest` refuses any other model.
+Windows 4-6 are locked. `run_backtest` scores them only for a model listed
+in `evaluation.reporting_windows_open_for` (the seasonal naive, shown since
+Phase 2) or for a model whose settings equal those in the frozen selection
+(see "Freeze, then open windows 4-6" below).
 
 ## Metrics
 
@@ -100,9 +102,9 @@ Over the scored rows, with actuals *y* and forecasts *f*:
 
 Results are reported overall and by window, category, store and bucket, for
 windows 1-3, for windows 2-3 (without window 1, which contains Christmas) and,
-for the baseline only, for windows 4-6.
+after the Phase 3 freeze, for windows 4-6.
 
-## Model selection rule (applied in Phase 3)
+## Model selection rule
 
 1. Lowest mean RMSSE across windows 1-3 (mean of the per-window RMSSE).
 2. Models within 1% of the best are tied. Among them the lowest WAPE on
@@ -111,20 +113,167 @@ for the baseline only, for windows 4-6.
 
 Windows 4-6 are never used to choose anything.
 
-## Baseline: seasonal naive
+## Baselines
 
-The forecast repeats the last 7 known days across the 28-day horizon. If one
-of those days is missing (closure, or not yet launched), the same weekday one
-week earlier is used, up to 52 weeks back. A series with no known history
-forecasts 0. Closure days are then set to 0.
+**Seasonal naive.** The forecast repeats the last 7 known days across the
+28-day horizon. If one of those days is missing (closure, or not yet
+launched), the same weekday one week earlier is used, up to 52 weeks back. A
+series with no known history forecasts 0.
+
+**Weekday-mean-4.** Each weekday's forecast is the mean of that weekday over
+the last 4 known weeks. Closure and pre-launch days are skipped and the search
+goes further back, up to 52 weeks. Fewer than 4 known values: their mean; none: 0.
+
+Both are refit before every window, like every other model. Of the two, the
+one the selection rule prefers on windows 1-3 is "the baseline to beat"; both
+appear in every table.
+
+### Why the seasonal naive is biased low in windows 2 and 3
+
+The seasonal naive's bias in each window equals the gap between the week it
+repeats and the window's actual level. `make baseline` computes this gap
+("Why the bias" in `baseline_report.md`):
+
+- **Window 2** repeats 28 December to 3 January. That whole holiday week,
+  New Year's Day included, sells less than January does, so the forecast
+  is too low. The low is the whole week, not just New Year's Day: other days
+  in that week sell as little.
+- **Window 3** repeats the last week of January, which sells less than
+  February. The FOODS weekly totals rise into February.
+- An earlier explanation ("window 1 carries December's level into January")
+  was wrong: window 1 repeats late November and early December and is biased
+  *high*, not low.
+
+## Shared rules for every model
+
+One interface: `fit(train)` then `predict(horizon, future)`. `train` is the
+panel up to the origin. `future` holds only the horizon days'
+known-in-advance columns (calendar, events, SNAP, prices, launch status),
+with every sales-derived column removed (`models/base.py`). Every model:
+
+- receives `project.seed` explicitly;
+- is rebuilt and refit before every window, on data up to that window's origin;
+- has its forecasts clipped at 0 (non-finite values become 0) and set to 0 on
+  25 December;
+- is tuned on windows 1-3 only;
+- passes the future-sales leakage check (below) before the selection is frozen.
+
+## SARIMAX
+
+One statsmodels SARIMAX per series, with weekly seasonality (s = 7), a
+constant, and regressors `is_event`, `snap` and log(price / trailing 90-day
+mean price). A regressor that is constant in a series' training sample is
+dropped for that series. Closure days are missing in the target, and the
+Kalman filter skips them.
+
+- **Order:** chosen per series by AIC among at most 6 candidates, all with
+  d = D = 0 so their AICs are comparable, fitted only on data up to the
+  window-1 origin. A candidate that fails or does not converge is not
+  eligible. The order is then kept, and the parameters refit for every window.
+- **Run time:** `make train` first times order selection plus refits on 5
+  series. If the estimated full run exceeds 1 hour it trains on the latest
+  730 days instead. The estimate and the decision are recorded in
+  `train_report.md` and the frozen selection.
+- **Fallback:** a series uses weekday-mean-4 for a window if its fit raises,
+  does not converge, or its forecast is not finite or exceeds 3 × its
+  training maximum. Every fallback is logged with its reason
+  (`sarimax_fallbacks.csv` for windows 1-3; the comparison report for all 6).
+- Series are fitted in parallel, one thread each.
+
+## Random Forest and XGBoost
+
+Global models, one per horizon bucket, trained on the Phase 2 features. Each
+model rebuilds the features from what it is handed (training rows; then
+training rows plus the future rows with sales missing).
+
+- **Training rows:** dates up to the origin with an observed target (launched,
+  not a closure day).
+- **Scaling, compared in the search:** `none` uses raw values; `series_mean`
+  divides the target and every sales lag/rolling feature by a per-series scale
+  (mean observed sales over the last 365 training days, from training data
+  only) and multiplies predictions back.
+- **Missing values and categories:** Random Forest gets integer codes for
+  categories, learned from training rows (unseen or missing = −1); missing
+  numeric values use scikit-learn's native missing-value splits. XGBoost gets
+  categorical columns with the training categories (native categorical
+  splits); missing values use its learned default directions.
+- **XGBoost early stopping:** a first fit stops on the last 28 days of the
+  training data (never the test window), then the model is refit on all
+  training rows with the best number of rounds. Squared-error and Tweedie
+  objectives are both in the search.
+- **Search:** at most 12 Random Forest and 20 XGBoost configurations
+  (`config.yaml` lists them). Each is run on windows 1-3, and the best per
+  model is chosen by the selection rule. Every configuration's per-window
+  scores and run times are logged (`tuning_log.csv`, `tuning_summary.csv`).
+- Random Forest predicts on one thread. Multi-threaded prediction adds the
+  tree outputs in whatever order the threads finish, which changed the last
+  digits between identical runs. The leakage check caught this.
+
+## Ensemble
+
+The equal-weight mean of the chosen SARIMAX, Random Forest and XGBoost
+forecasts, each after the shared rules. Its weights are never tuned.
+
+## Freeze, then open windows 4-6
+
+1. `make train` tunes on windows 1-3, applies the selection rule (a baseline
+   may win), runs the leakage check on every chosen model, and writes
+   `frozen/phase3_selection.json`: the chosen settings of every model (the
+   SARIMAX order of each series included), the selected model, the best
+   baseline and the tuning scores.
+2. That file is committed and tagged `phase3-frozen`.
+3. `make compare` refuses to start unless the tag exists and the file is
+   byte-identical to the tagged version. The backtest then scores windows 4-6
+   only for models whose settings equal the frozen ones. Every model runs
+   once on all 6 windows; windows 1-3 are rerun as a reproducibility check.
+4. Nothing is tuned or reselected after windows 4-6 are seen. If a genuine
+   bug forces a rerun, the bug and both sets of results are documented.
+
+`make compare` reports every metric overall and by category, store, bucket and
+window, the improvement over the best baseline, and the following:
+
+- a paired bootstrap of the per-series RMSSE difference against the best
+  baseline (10,000 resamples of the 90 series, 95% interval; an interval that
+  includes 0 means no clear improvement);
+- how many series each model wins;
+- run times and the SARIMAX fallback count;
+- permutation importance for both tree models on windows 1-3 (WAPE increase
+  when one feature is shuffled across a window's test rows);
+- the 5 best and 5 worst series of the selected model, with causes marked as
+  evidence or speculation.
+
+Every model's daily forecasts for all 6 windows are saved for Phase 4
+(`model_forecasts.parquet`).
+
+### Final test integrity
+
+Windows 4-6 are not an untouched test set. What was seen before the freeze:
+
+- **Settings were fixed first.** Every model setting and the whole search
+  space were written to `config.yaml` before any windows 4-6 output appeared
+  in Phase 3. The only later config edit added the SARIMAX time-check
+  settings that the Phase 3 spec prescribes (5 series, 1 hour, 730 days).
+- **Seen early:** the seasonal-naive results for windows 4-6 (shown by design
+  since Phase 2, and shown again when `make baseline` was rerun in Phase 3).
+  Also the average daily sales of all series in each of windows 4-6 and in
+  the weeks repeated into them (the "Why the bias" diagnostic in
+  `baseline_report.md`).
+- **Not seen:** no other model was scored on real windows 4-6 before the
+  freeze. The comparison code ran on windows 4-6 only on synthetic test data,
+  inside pytest. Its first failure there (a categorical column losing its type
+  in permutation importance) and a rounding issue in the stored tuning scores
+  were fixed before training was rerun and frozen. Neither touched model
+  fitting, features, settings or selection.
 
 ## Leakage tests
 
 - Every launched sale after a window's origin is replaced with random values.
   Features on that window's test rows and on all training rows, plus the
   training target, must not change. Forecasts must not change either. For this
-  check the model gets the full perturbed panel, so it tests the model, not the
-  backtest's truncation.
+  check each model is rebuilt and refit on the perturbed panel through the
+  normal backtest path. Its builder also receives the perturbed panel, so a
+  model that reads data it was not handed would be caught. Phase 3 runs this
+  on every model before freezing.
 - A deliberately leaky lag-1 feature must be caught, every time. The test
   suite also plants an unshifted rolling mean, a lag one day too short per
   bucket, and a model that copies future sales, and checks each is caught.

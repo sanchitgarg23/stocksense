@@ -16,14 +16,26 @@ import yaml
 
 SUPPORTED_STRATEGIES = ("direct_buckets",)
 SUPPORTED_ROLLING_STATS = ("mean", "std")
-EVALUATION_OUTPUT_KEYS = ("baseline_forecasts", "baseline_metrics", "baseline_report", "features_report")
+EVALUATION_OUTPUT_KEYS = (
+    "baseline_forecasts", "baseline_metrics", "baseline_report", "features_report",
+    "tuning_log", "tuning_summary", "sarimax_orders", "sarimax_fallbacks", "tuning_forecasts", "train_report",
+    "model_forecasts", "comparison_metrics", "comparison_report", "importance",
+)
 SUPPORTED_METRICS = ("wape", "rmsse", "mae", "bias")
 SUPPORTED_RMSSE_AGGREGATIONS = ("mean",)
 SUPPORTED_UNCERTAINTY_SOURCES = ("backtest_residuals",)
-MODEL_NAMES = ("seasonal_naive", "sarimax", "random_forest", "xgboost")
+MODEL_NAMES = ("seasonal_naive", "weekday_mean_4", "sarimax", "random_forest", "xgboost", "ensemble")
+BASELINE_NAMES = ("seasonal_naive", "weekday_mean_4")
+TUNED_NAMES = ("sarimax", "random_forest", "xgboost")
+# Phase 3 search limits (a project rule, not a tunable setting).
+MAX_SARIMAX_CANDIDATES = 6
+MAX_RF_CONFIGS = 12
+MAX_XGB_CONFIGS = 20
+SARIMAX_EXOG = ("is_event", "snap", "log_price_ratio")
+SCALING_OPTIONS = ("none", "series_mean")
 SARIMAX_TRENDS = ("n", "c", "t", "ct")
 RF_MAX_FEATURES_NAMES = ("sqrt", "log2")
-XGB_OBJECTIVES = ("reg:squarederror", "reg:tweedie", "count:poisson")
+XGB_OBJECTIVES = ("reg:squarederror", "reg:tweedie")
 
 
 class ConfigError(ValueError):
@@ -120,6 +132,7 @@ class FeaturesConfig:
     annual_lag_days: int
     rolling: RollingConfig
     price_trailing_days: int
+    series_scale_days: int
 
 
 @dataclass(frozen=True)
@@ -139,6 +152,12 @@ class EvaluationConfig:
     selection: SelectionConfig
     bias_flag_threshold: float
     reporting_windows_open_for: tuple[str, ...]
+    frozen_selection_file: Path
+    frozen_tag: str
+    leakage_check_windows: tuple[int, ...]
+    bootstrap_resamples: int
+    bootstrap_confidence: float
+    importance_repeats: int
     outputs: dict[str, str]
 
 
@@ -169,42 +188,62 @@ class SeasonalNaiveConfig:
 
 
 @dataclass(frozen=True)
-class SarimaxConfig:
-    order: tuple[int, int, int]
-    seasonal_order: tuple[int, int, int, int]
-    trend: str
-    enforce_stationarity: bool
-    enforce_invertibility: bool
-    maxiter: int
+class WeekdayMeanConfig:
+    weeks: int
+    max_lookback_weeks: int
 
 
 @dataclass(frozen=True)
-class RandomForestConfig:
-    n_estimators: int
-    max_depth: int | None
-    min_samples_leaf: int
-    max_features: float | str
+class SarimaxCandidate:
+    order: tuple[int, int, int]
+    seasonal_order: tuple[int, int, int, int]
+
+
+@dataclass(frozen=True)
+class SarimaxConfig:
+    candidates: tuple[SarimaxCandidate, ...]
+    trend: str
+    exog: tuple[str, ...]
+    enforce_stationarity: bool
+    enforce_invertibility: bool
+    maxiter: int
+    train_days: int | None
+    time_check_series: int
+    time_budget_seconds: float
+    reduced_train_days: int
+    implausible_ratio: float
+    fallback: str
     n_jobs: int
 
 
 @dataclass(frozen=True)
+class RandomForestConfig:
+    n_jobs: int
+    configs: tuple[dict[str, Any], ...]  # expanded search: scaling x params
+
+
+@dataclass(frozen=True)
 class XGBoostConfig:
-    n_estimators: int
-    max_depth: int
-    learning_rate: float
-    subsample: float
-    colsample_bytree: float
-    objective: str
-    tweedie_variance_power: float
+    n_jobs: int
     early_stopping_rounds: int
+    early_stopping_days: int
+    tweedie_variance_power: float
+    configs: tuple[dict[str, Any], ...]  # expanded search: scaling x objective x params
+
+
+@dataclass(frozen=True)
+class EnsembleConfig:
+    members: tuple[str, ...]
 
 
 @dataclass(frozen=True)
 class ModelsConfig:
     seasonal_naive: SeasonalNaiveConfig
+    weekday_mean_4: WeekdayMeanConfig
     sarimax: SarimaxConfig
     random_forest: RandomForestConfig
     xgboost: XGBoostConfig
+    ensemble: EnsembleConfig
 
 
 @dataclass(frozen=True)
@@ -348,86 +387,182 @@ def _parse_download(raw: dict[str, Any]) -> DownloadConfig:
     )
 
 
+def _mapping(value: Any, where: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise ConfigError(f"'{where}' must be a mapping")
+    return value
+
+
+def _n_jobs(value: Any, where: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value == 0 or value < -1:
+        raise ConfigError(f"'{where}' must be -1 or a positive integer, got {value!r}")
+    return value
+
+
+def _positive_float(value: Any, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or float(value) <= 0:
+        raise ConfigError(f"'{name}' must be a positive number, got {value!r}")
+    return float(value)
+
+
+def _rf_params(entry: Any, where: str) -> dict[str, Any]:
+    e = _mapping(entry, where)
+    _exact_keys(e, ("n_estimators", "max_depth", "min_samples_leaf", "max_features", "max_samples"), where)
+    mf = e["max_features"]
+    mf = _choice(mf, RF_MAX_FEATURES_NAMES, f"{where}.max_features") if isinstance(mf, str) else _fraction(mf, f"{where}.max_features")
+    return {
+        "n_estimators": _positive_int(e["n_estimators"], f"{where}.n_estimators"),
+        "max_depth": None if e["max_depth"] is None else _positive_int(e["max_depth"], f"{where}.max_depth"),
+        "min_samples_leaf": _positive_int(e["min_samples_leaf"], f"{where}.min_samples_leaf"),
+        "max_features": mf,
+        "max_samples": _fraction(e["max_samples"], f"{where}.max_samples"),
+    }
+
+
+def _xgb_params(entry: Any, where: str) -> dict[str, Any]:
+    e = _mapping(entry, where)
+    keys = ("max_rounds", "max_depth", "learning_rate", "min_child_weight", "subsample", "colsample_bytree")
+    _exact_keys(e, keys, where)
+    return {
+        "max_rounds": _positive_int(e["max_rounds"], f"{where}.max_rounds"),
+        "max_depth": _positive_int(e["max_depth"], f"{where}.max_depth"),
+        "learning_rate": _fraction(e["learning_rate"], f"{where}.learning_rate"),
+        "min_child_weight": _positive_float(e["min_child_weight"], f"{where}.min_child_weight"),
+        "subsample": _fraction(e["subsample"], f"{where}.subsample"),
+        "colsample_bytree": _fraction(e["colsample_bytree"], f"{where}.colsample_bytree"),
+    }
+
+
+def _unique_list(values: Any, allowed: tuple[str, ...], where: str) -> tuple[str, ...]:
+    out = _str_tuple(values, where)
+    if not out or len(set(out)) != len(out):
+        raise ConfigError(f"'{where}' must be a non-empty list without repeats")
+    for v in out:
+        _choice(v, allowed, where)
+    return out
+
+
 def _parse_models(raw: dict[str, Any]) -> ModelsConfig:
     _exact_keys(raw, MODEL_NAMES, "models")
 
-    sn = raw["seasonal_naive"]
-    if not isinstance(sn, dict):
-        raise ConfigError("'models.seasonal_naive' must be a mapping")
+    sn = _mapping(raw["seasonal_naive"], "models.seasonal_naive")
     _exact_keys(sn, ("season_length_days", "max_lookback_weeks"), "models.seasonal_naive")
     seasonal_naive = SeasonalNaiveConfig(
         season_length_days=_positive_int(sn["season_length_days"], "models.seasonal_naive.season_length_days"),
         max_lookback_weeks=_positive_int(sn["max_lookback_weeks"], "models.seasonal_naive.max_lookback_weeks"),
     )
 
-    sx = raw["sarimax"]
-    if not isinstance(sx, dict):
-        raise ConfigError("'models.sarimax' must be a mapping")
+    wm = _mapping(raw["weekday_mean_4"], "models.weekday_mean_4")
+    _exact_keys(wm, ("weeks", "max_lookback_weeks"), "models.weekday_mean_4")
+    weekday_mean_4 = WeekdayMeanConfig(
+        weeks=_positive_int(wm["weeks"], "models.weekday_mean_4.weeks"),
+        max_lookback_weeks=_positive_int(wm["max_lookback_weeks"], "models.weekday_mean_4.max_lookback_weeks"),
+    )
+    if weekday_mean_4.max_lookback_weeks < weekday_mean_4.weeks:
+        raise ConfigError("'models.weekday_mean_4.max_lookback_weeks' must be >= weeks")
+
+    sx = _mapping(raw["sarimax"], "models.sarimax")
     _exact_keys(
         sx,
-        ("order", "seasonal_order", "trend", "enforce_stationarity", "enforce_invertibility", "maxiter"),
+        ("candidates", "trend", "exog", "enforce_stationarity", "enforce_invertibility", "maxiter",
+         "train_days", "time_check", "implausible_ratio", "fallback", "n_jobs"),
         "models.sarimax",
     )
-    order = _int_list(sx["order"], 3, "models.sarimax.order")
-    seasonal_order = _int_list(sx["seasonal_order"], 4, "models.sarimax.seasonal_order")
-    if any(seasonal_order[:3]) and seasonal_order[3] < 2:
-        raise ConfigError("'models.sarimax.seasonal_order' needs a season length s >= 2")
+    cands = sx["candidates"]
+    if not isinstance(cands, list) or not 1 <= len(cands) <= MAX_SARIMAX_CANDIDATES:
+        raise ConfigError(f"'models.sarimax.candidates' must list 1 to {MAX_SARIMAX_CANDIDATES} orders")
+    candidates = []
+    for i, c in enumerate(cands):
+        where = f"models.sarimax.candidates[{i}]"
+        c = _mapping(c, where)
+        _exact_keys(c, ("order", "seasonal_order"), where)
+        order = _int_list(c["order"], 3, f"{where}.order")
+        seasonal = _int_list(c["seasonal_order"], 4, f"{where}.seasonal_order")
+        if any(seasonal[:3]) and seasonal[3] < 2:
+            raise ConfigError(f"'{where}.seasonal_order' needs a season length s >= 2")
+        candidates.append(SarimaxCandidate(order=order, seasonal_order=seasonal))  # type: ignore[arg-type]
+    if len(set(candidates)) != len(candidates):
+        raise ConfigError("'models.sarimax.candidates' lists the same order twice")
+    if len({(c.order[1], c.seasonal_order[1]) for c in candidates}) != 1:
+        raise ConfigError("'models.sarimax.candidates' must share d and D so their AICs are comparable")
+    fallback = _choice(sx["fallback"], BASELINE_NAMES, "models.sarimax.fallback")
+    tc = _mapping(sx["time_check"], "models.sarimax.time_check")
+    _exact_keys(tc, ("n_series", "budget_seconds", "reduced_train_days"), "models.sarimax.time_check")
     sarimax = SarimaxConfig(
-        order=order,  # type: ignore[arg-type]
-        seasonal_order=seasonal_order,  # type: ignore[arg-type]
+        candidates=tuple(candidates),
         trend=_choice(sx["trend"], SARIMAX_TRENDS, "models.sarimax.trend"),
+        exog=_unique_list(sx["exog"], SARIMAX_EXOG, "models.sarimax.exog"),
         enforce_stationarity=_bool(sx["enforce_stationarity"], "models.sarimax.enforce_stationarity"),
         enforce_invertibility=_bool(sx["enforce_invertibility"], "models.sarimax.enforce_invertibility"),
         maxiter=_positive_int(sx["maxiter"], "models.sarimax.maxiter"),
+        train_days=None if sx["train_days"] is None else _positive_int(sx["train_days"], "models.sarimax.train_days"),
+        time_check_series=_positive_int(tc["n_series"], "models.sarimax.time_check.n_series"),
+        time_budget_seconds=_positive_float(tc["budget_seconds"], "models.sarimax.time_check.budget_seconds"),
+        reduced_train_days=_positive_int(tc["reduced_train_days"], "models.sarimax.time_check.reduced_train_days"),
+        implausible_ratio=_positive_float(sx["implausible_ratio"], "models.sarimax.implausible_ratio"),
+        fallback=fallback,
+        n_jobs=_n_jobs(sx["n_jobs"], "models.sarimax.n_jobs"),
     )
+    if sarimax.implausible_ratio <= 1:
+        raise ConfigError("'models.sarimax.implausible_ratio' must be > 1")
 
-    rf = raw["random_forest"]
-    if not isinstance(rf, dict):
-        raise ConfigError("'models.random_forest' must be a mapping")
-    _exact_keys(rf, ("n_estimators", "max_depth", "min_samples_leaf", "max_features", "n_jobs"), "models.random_forest")
-    max_features = rf["max_features"]
-    if isinstance(max_features, str):
-        max_features = _choice(max_features, RF_MAX_FEATURES_NAMES, "models.random_forest.max_features")
-    else:
-        max_features = _fraction(max_features, "models.random_forest.max_features")
-    n_jobs = rf["n_jobs"]
-    if isinstance(n_jobs, bool) or not isinstance(n_jobs, int) or n_jobs == 0 or n_jobs < -1:
-        raise ConfigError(f"'models.random_forest.n_jobs' must be -1 or a positive integer, got {n_jobs!r}")
-    random_forest = RandomForestConfig(
-        n_estimators=_positive_int(rf["n_estimators"], "models.random_forest.n_estimators"),
-        max_depth=None if rf["max_depth"] is None else _positive_int(rf["max_depth"], "models.random_forest.max_depth"),
-        min_samples_leaf=_positive_int(rf["min_samples_leaf"], "models.random_forest.min_samples_leaf"),
-        max_features=max_features,
-        n_jobs=n_jobs,
+    rf = _mapping(raw["random_forest"], "models.random_forest")
+    _exact_keys(rf, ("n_jobs", "search"), "models.random_forest")
+    rs = _mapping(rf["search"], "models.random_forest.search")
+    _exact_keys(rs, ("scaling", "params"), "models.random_forest.search")
+    scalings = _unique_list(rs["scaling"], SCALING_OPTIONS, "models.random_forest.search.scaling")
+    if not isinstance(rs["params"], list) or not rs["params"]:
+        raise ConfigError("'models.random_forest.search.params' must be a non-empty list")
+    rf_params = [_rf_params(e, f"models.random_forest.search.params[{i}]") for i, e in enumerate(rs["params"])]
+    rf_configs = tuple(
+        {"config_id": f"rf{k + 1:02d}", "scaling": sc, **pr}
+        for k, (sc, pr) in enumerate((sc, pr) for sc in scalings for pr in rf_params)
     )
+    if len(rf_configs) > MAX_RF_CONFIGS:
+        raise ConfigError(f"Random Forest search has {len(rf_configs)} configurations; at most {MAX_RF_CONFIGS} are allowed")
+    random_forest = RandomForestConfig(n_jobs=_n_jobs(rf["n_jobs"], "models.random_forest.n_jobs"), configs=rf_configs)
 
-    xg = raw["xgboost"]
-    if not isinstance(xg, dict):
-        raise ConfigError("'models.xgboost' must be a mapping")
-    _exact_keys(
-        xg,
-        (
-            "n_estimators", "max_depth", "learning_rate", "subsample", "colsample_bytree",
-            "objective", "tweedie_variance_power", "early_stopping_rounds",
-        ),
-        "models.xgboost",
-    )
+    xg = _mapping(raw["xgboost"], "models.xgboost")
+    _exact_keys(xg, ("n_jobs", "early_stopping_rounds", "early_stopping_days", "tweedie_variance_power", "search"), "models.xgboost")
     power = xg["tweedie_variance_power"]
     if isinstance(power, bool) or not isinstance(power, (int, float)) or not 1 < float(power) < 2:
         raise ConfigError(f"'models.xgboost.tweedie_variance_power' must be in (1, 2), got {power!r}")
-    xgboost = XGBoostConfig(
-        n_estimators=_positive_int(xg["n_estimators"], "models.xgboost.n_estimators"),
-        max_depth=_positive_int(xg["max_depth"], "models.xgboost.max_depth"),
-        learning_rate=_fraction(xg["learning_rate"], "models.xgboost.learning_rate"),
-        subsample=_fraction(xg["subsample"], "models.xgboost.subsample"),
-        colsample_bytree=_fraction(xg["colsample_bytree"], "models.xgboost.colsample_bytree"),
-        objective=_choice(xg["objective"], XGB_OBJECTIVES, "models.xgboost.objective"),
-        tweedie_variance_power=float(power),
-        early_stopping_rounds=_positive_int(xg["early_stopping_rounds"], "models.xgboost.early_stopping_rounds"),
+    xs = _mapping(xg["search"], "models.xgboost.search")
+    _exact_keys(xs, ("scaling", "objective", "params"), "models.xgboost.search")
+    x_scalings = _unique_list(xs["scaling"], SCALING_OPTIONS, "models.xgboost.search.scaling")
+    objectives = _unique_list(xs["objective"], XGB_OBJECTIVES, "models.xgboost.search.objective")
+    if not isinstance(xs["params"], list) or not xs["params"]:
+        raise ConfigError("'models.xgboost.search.params' must be a non-empty list")
+    x_params = [_xgb_params(e, f"models.xgboost.search.params[{i}]") for i, e in enumerate(xs["params"])]
+    combos = [(sc, ob, pr) for sc in x_scalings for ob in objectives for pr in x_params]
+    xgb_configs = tuple(
+        {"config_id": f"xgb{k + 1:02d}", "scaling": sc, "objective": ob, **pr} for k, (sc, ob, pr) in enumerate(combos)
     )
-    if xgboost.early_stopping_rounds >= xgboost.n_estimators:
-        raise ConfigError("'models.xgboost.early_stopping_rounds' must be smaller than n_estimators")
-    return ModelsConfig(seasonal_naive=seasonal_naive, sarimax=sarimax, random_forest=random_forest, xgboost=xgboost)
+    if len(xgb_configs) > MAX_XGB_CONFIGS:
+        raise ConfigError(f"XGBoost search has {len(xgb_configs)} configurations; at most {MAX_XGB_CONFIGS} are allowed")
+    xgboost = XGBoostConfig(
+        n_jobs=_n_jobs(xg["n_jobs"], "models.xgboost.n_jobs"),
+        early_stopping_rounds=_positive_int(xg["early_stopping_rounds"], "models.xgboost.early_stopping_rounds"),
+        early_stopping_days=_positive_int(xg["early_stopping_days"], "models.xgboost.early_stopping_days"),
+        tweedie_variance_power=float(power),
+        configs=xgb_configs,
+    )
+    if any(xgboost.early_stopping_rounds >= c["max_rounds"] for c in xgb_configs):
+        raise ConfigError("'models.xgboost.early_stopping_rounds' must be smaller than every max_rounds")
+
+    en = _mapping(raw["ensemble"], "models.ensemble")
+    _exact_keys(en, ("members",), "models.ensemble")
+    members = _unique_list(en["members"], TUNED_NAMES, "models.ensemble.members")
+    if len(members) < 2:
+        raise ConfigError("'models.ensemble.members' needs at least 2 models")
+    return ModelsConfig(
+        seasonal_naive=seasonal_naive,
+        weekday_mean_4=weekday_mean_4,
+        sarimax=sarimax,
+        random_forest=random_forest,
+        xgboost=xgboost,
+        ensemble=EnsembleConfig(members=members),
+    )
 
 
 def parse_config(raw: dict[str, Any], root: Path | None = None) -> Config:
@@ -526,7 +661,11 @@ def parse_config(raw: dict[str, Any], root: Path | None = None) -> Config:
     forecast = ForecastConfig(horizon_days=h, strategy=strategy, buckets=tuple(buckets))
 
     fe = _section(raw, "features")
-    _exact_keys(fe, ("weekly_lags", "weekly_lag_step_days", "annual_lag_days", "rolling", "price_trailing_days"), "features")
+    _exact_keys(
+        fe,
+        ("weekly_lags", "weekly_lag_step_days", "annual_lag_days", "rolling", "price_trailing_days", "series_scale_days"),
+        "features",
+    )
     r = _section(fe, "rolling")
     _exact_keys(r, ("windows_days", "stats", "min_periods"), "features.rolling")
     stats = _str_tuple(r["stats"], "features.rolling.stats")
@@ -547,6 +686,7 @@ def parse_config(raw: dict[str, Any], root: Path | None = None) -> Config:
         annual_lag_days=_positive_int(fe["annual_lag_days"], "features.annual_lag_days"),
         rolling=rolling,
         price_trailing_days=_positive_int(fe["price_trailing_days"], "features.price_trailing_days"),
+        series_scale_days=_positive_int(fe["series_scale_days"], "features.series_scale_days"),
     )
 
     # Leakage guard, per bucket: a feature for target day origin + h may only
@@ -630,7 +770,12 @@ def parse_config(raw: dict[str, Any], root: Path | None = None) -> Config:
         raise ConfigError("A metric is listed twice across 'metrics.primary' and 'metrics.secondary'")
 
     ev = _section(raw, "evaluation")
-    _exact_keys(ev, ("selection", "bias_flag_threshold", "reporting_windows_open_for", "outputs"), "evaluation")
+    _exact_keys(
+        ev,
+        ("selection", "bias_flag_threshold", "reporting_windows_open_for", "frozen_selection_file", "frozen_tag",
+         "leakage_check_windows", "bootstrap", "importance", "outputs"),
+        "evaluation",
+    )
     sel = _section(ev, "selection")
     _exact_keys(sel, ("metric", "tie_tolerance", "tiebreak_metric"), "evaluation.selection")
     tol = sel["tie_tolerance"]
@@ -656,10 +801,32 @@ def parse_config(raw: dict[str, Any], root: Path | None = None) -> Config:
     _exact_keys(outputs, EVALUATION_OUTPUT_KEYS, "evaluation.outputs")
     if not all(isinstance(v, str) and v for v in outputs.values()):
         raise ConfigError("'evaluation.outputs' must map names to file names")
+    frozen_path = Path(str(ev["frozen_selection_file"]))
+    if root is not None and not frozen_path.is_absolute():
+        frozen_path = root / frozen_path
+    tag = ev["frozen_tag"]
+    if not isinstance(tag, str) or not tag or any(ch.isspace() for ch in tag):
+        raise ConfigError(f"'evaluation.frozen_tag' must be a git tag name, got {tag!r}")
+    leak_windows = _int_tuple(ev["leakage_check_windows"], "evaluation.leakage_check_windows")
+    if not leak_windows or not set(leak_windows) <= set(tuning):
+        raise ConfigError("'evaluation.leakage_check_windows' must be a non-empty subset of the tuning windows")
+    bs = _section(ev, "bootstrap")
+    _exact_keys(bs, ("n_resamples", "confidence"), "evaluation.bootstrap")
+    conf = bs["confidence"]
+    if isinstance(conf, bool) or not isinstance(conf, (int, float)) or not 0 < float(conf) < 1:
+        raise ConfigError(f"'evaluation.bootstrap.confidence' must be in (0, 1), got {conf!r}")
+    imp = _section(ev, "importance")
+    _exact_keys(imp, ("n_repeats",), "evaluation.importance")
     evaluation = EvaluationConfig(
         selection=selection,
         bias_flag_threshold=float(bias_thr),
         reporting_windows_open_for=open_for,
+        frozen_selection_file=frozen_path,
+        frozen_tag=tag,
+        leakage_check_windows=leak_windows,
+        bootstrap_resamples=_positive_int(bs["n_resamples"], "evaluation.bootstrap.n_resamples"),
+        bootstrap_confidence=float(conf),
+        importance_repeats=_positive_int(imp["n_repeats"], "evaluation.importance.n_repeats"),
         outputs=dict(outputs),
     )
 

@@ -78,6 +78,9 @@ features:
     stats: [mean, std]           # shifted by the bucket's minimum lag
     min_periods: {mean: 1, std: 2}
   price_trailing_days: 90        # price relative to its trailing mean (no full-history stats)
+  # Per-series scale for the "series_mean" option of the tree models: mean
+  # observed sales over the last N training days (from training data only).
+  series_scale_days: 365
 
 backtest:
   # Locked design: n_windows consecutive, non-overlapping windows of
@@ -93,35 +96,82 @@ backtest:
   min_train_days: 365            # training days required before window 1
 
 models:
-  # Exactly these four models. Seeds come from project.seed.
+  # Exactly these six models. Every model gets project.seed explicitly, is
+  # refit before each backtest window on data up to its origin, and has its
+  # forecasts clipped at 0 and set to 0 on closure days.
   seasonal_naive:
     # Repeat the last 7 known days across the horizon. A missing day (closure,
     # not launched) falls back to the same weekday in earlier weeks.
     season_length_days: 7
     max_lookback_weeks: 52
+  weekday_mean_4:
+    # Mean of the same weekday over the last `weeks` known weeks; closures and
+    # pre-launch days are skipped, looking back up to max_lookback_weeks.
+    weeks: 4
+    max_lookback_weeks: 52
   sarimax:
-    # statsmodels SARIMAX, one model per series, no exogenous variables yet.
-    order: [1, 0, 1]             # (p, d, q)
-    seasonal_order: [1, 0, 1, 7] # (P, D, Q, s)
+    # statsmodels SARIMAX, one model per series. The order is chosen per series
+    # by AIC among these candidates (at most 6), fitted only on data up to the
+    # window-1 origin; the order is then kept and the parameters refit for
+    # every window. All candidates share d = D = 0 so their AICs are comparable.
+    candidates:
+      - {order: [1, 0, 1], seasonal_order: [1, 0, 1, 7]}
+      - {order: [1, 0, 0], seasonal_order: [1, 0, 0, 7]}
+      - {order: [2, 0, 1], seasonal_order: [1, 0, 1, 7]}
+      - {order: [0, 0, 1], seasonal_order: [1, 0, 1, 7]}
+      - {order: [1, 0, 1], seasonal_order: [2, 0, 0, 7]}
+      - {order: [2, 0, 2], seasonal_order: [1, 0, 1, 7]}
     trend: c                     # n | c | t | ct
+    exog: [is_event, snap, log_price_ratio]   # regressors; future values assumed known
     enforce_stationarity: false
     enforce_invertibility: false
     maxiter: 200
+    train_days: null             # null = all days since launch; else the latest N days
+    # Before the full run, time time_check_series series. If the estimated
+    # full run (order selection + one refit per window) exceeds budget_seconds,
+    # train on the latest reduced_train_days days instead, and record that.
+    time_check: {n_series: 5, budget_seconds: 3600, reduced_train_days: 730}
+    implausible_ratio: 3.0       # fall back if a forecast exceeds this x the series' training maximum
+    fallback: weekday_mean_4     # used for a series whose fit fails or looks implausible
+    n_jobs: -1                   # series fitted in parallel
   random_forest:
-    n_estimators: 300
-    max_depth: 12                # null = unlimited
-    min_samples_leaf: 5
-    max_features: 0.5            # fraction in (0, 1], or sqrt | log2
+    # Global model, one per horizon bucket, on the Phase 2 features. The search
+    # is the product of `scaling` and `params` (at most 12 configurations).
+    # Categories are integer-coded from training data (unseen = -1); missing
+    # numeric values use scikit-learn's native missing-value splits.
     n_jobs: -1
+    search:
+      scaling: [none, series_mean]
+      params:
+        - {n_estimators: 200, max_depth: 12, min_samples_leaf: 5, max_features: 0.5, max_samples: 0.5}
+        - {n_estimators: 200, max_depth: 20, min_samples_leaf: 5, max_features: 0.5, max_samples: 0.5}
+        - {n_estimators: 200, max_depth: null, min_samples_leaf: 10, max_features: 0.33, max_samples: 0.5}
+        - {n_estimators: 200, max_depth: 12, min_samples_leaf: 20, max_features: 0.33, max_samples: 0.5}
+        - {n_estimators: 200, max_depth: 16, min_samples_leaf: 5, max_features: 0.7, max_samples: 0.5}
+        - {n_estimators: 200, max_depth: 8, min_samples_leaf: 10, max_features: 0.5, max_samples: 0.5}
   xgboost:
-    n_estimators: 500
-    max_depth: 6
-    learning_rate: 0.05
-    subsample: 0.8
-    colsample_bytree: 0.8
-    objective: reg:tweedie       # reg:squarederror | reg:tweedie | count:poisson
+    # Global model, one per horizon bucket. Search = scaling x objective x
+    # params (at most 20). Categories use XGBoost's native categorical splits;
+    # missing values use its learned default directions. Early stopping uses
+    # the last early_stopping_days of the training data, never the test
+    # window; the model is then refit on all training data with the best
+    # number of rounds.
+    n_jobs: -1
+    early_stopping_rounds: 50
+    early_stopping_days: 28
     tweedie_variance_power: 1.1  # used only with reg:tweedie; in (1, 2)
-    early_stopping_rounds: 50    # stopping set is carved from training data only
+    search:
+      scaling: [none, series_mean]
+      objective: [reg:squarederror, reg:tweedie]
+      params:
+        - {max_rounds: 2000, max_depth: 6, learning_rate: 0.05, min_child_weight: 1, subsample: 0.8, colsample_bytree: 0.8}
+        - {max_rounds: 2000, max_depth: 8, learning_rate: 0.05, min_child_weight: 5, subsample: 0.8, colsample_bytree: 0.8}
+        - {max_rounds: 2000, max_depth: 4, learning_rate: 0.1, min_child_weight: 1, subsample: 0.8, colsample_bytree: 0.8}
+        - {max_rounds: 2000, max_depth: 6, learning_rate: 0.03, min_child_weight: 10, subsample: 0.7, colsample_bytree: 0.6}
+        - {max_rounds: 2000, max_depth: 10, learning_rate: 0.05, min_child_weight: 20, subsample: 0.8, colsample_bytree: 0.5}
+  ensemble:
+    # Equal-weight mean of these models' final forecasts. Weights are not tuned.
+    members: [sarimax, random_forest, xgboost]
 
 metrics:
   primary: [wape, rmsse]
@@ -137,14 +187,30 @@ evaluation:
     tie_tolerance: 0.01          # models within 1% of the best (relative) ...
     tiebreak_metric: wape        # ... are separated by the lower WAPE
   bias_flag_threshold: 0.05      # flag |bias| above 5%
-  # Reporting windows (4-6) may be scored only for these models until Phase 3
-  # model selection is final. The backtest refuses any other model.
+  # Reporting windows (4-6) may be scored only for these models, or for a
+  # model whose settings match the frozen selection committed under
+  # frozen_tag. The backtest refuses anything else.
   reporting_windows_open_for: [seasonal_naive]
+  frozen_selection_file: frozen/phase3_selection.json   # tracked in git
+  frozen_tag: phase3-frozen
+  leakage_check_windows: [1]     # future-sales perturbation check, run for every model
+  bootstrap: {n_resamples: 10000, confidence: 0.95}
+  importance: {n_repeats: 3}     # permutation importance repeats, tuning windows only
   outputs:                       # written to reports_dir
     baseline_forecasts: baseline_forecasts.parquet
     baseline_metrics: baseline_metrics.json
     baseline_report: baseline_report.md
     features_report: features_report.json
+    tuning_log: tuning_log.csv               # every configuration x window: scores and run time
+    tuning_summary: tuning_summary.csv       # every configuration on windows 1-3
+    sarimax_orders: sarimax_order_selection.csv
+    sarimax_fallbacks: sarimax_fallbacks.csv
+    tuning_forecasts: tuning_forecasts.parquet
+    train_report: train_report.md
+    model_forecasts: model_forecasts.parquet # every frozen model, daily, all 6 windows (for Phase 4)
+    comparison_metrics: comparison_metrics.json
+    comparison_report: comparison_report.md
+    importance: permutation_importance.csv
 
 inventory:
   service_level: 0.95            # target probability of no stockout per cycle

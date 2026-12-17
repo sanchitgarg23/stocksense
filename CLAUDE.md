@@ -36,8 +36,15 @@ or reorder quantities are shown. Details: `docs/data.md`.
 
 ## Models and metrics
 
-- Models: seasonal naive, SARIMAX, Random Forest, XGBoost (settings in
-  `models`, strictly validated: unknown or missing keys are rejected).
+- Models: seasonal naive, weekday-mean-4, SARIMAX, Random Forest, XGBoost and
+  an equal-weight ensemble (settings in `models`, strictly validated: unknown
+  or missing keys are rejected; at most 6 SARIMAX orders, 12 Random Forest and
+  20 XGBoost configurations).
+- One interface: `fit(train)`, `predict(horizon, future)`; `future` carries no
+  sales. Seeds passed explicitly; forecasts clipped at 0 and 0 on 25 December.
+- Selection is frozen from windows 1-3 in `frozen/phase3_selection.json`,
+  committed and tagged `phase3-frozen`. Never edit that file or retune after
+  seeing windows 4-6; `make compare` refuses a changed or untagged file.
 - Primary metrics: WAPE and RMSSE. Secondary: MAE and bias. RMSSE scale comes
   from each window's training data only, after launch. Definitions and the
   selection rule: `docs/modelling.md`.
@@ -87,7 +94,8 @@ src/stocksense/
   export/               JSON for the frontend
 tests/                  pytest suite (m5_synthetic.py = M5-format fixture)
 docs/data.md            dataset, schema, validation, backtest windows, caveats
-docs/modelling.md       buckets, features, closures, metrics, selection, limits
+docs/modelling.md       buckets, features, closures, models, metrics, selection, freeze, limits
+frozen/                 phase3_selection.json: the frozen Phase 3 selection (tracked)
 scripts/                thin CLIs (download_data, check_real_output, verify_real_data)
 data/{raw,interim,processed}/   data (git-ignored)
 artifacts/{models,reports}/     run outputs (git-ignored)
@@ -108,4 +116,6 @@ web/                    Next.js static site; reads web/public/data/*.json
 - `make eda` — execute notebooks/01_eda.ipynb
 - `make features` — per-bucket feature tables + leakage checks
 - `make baseline` — seasonal-naive baseline through all 6 windows
+- `make train` — tune every model on windows 1-3, select, write the frozen selection
+- `make compare` — after the tag: run every frozen model on all 6 windows and analyse
 - `make help` — list all targets

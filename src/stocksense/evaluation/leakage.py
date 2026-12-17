@@ -6,12 +6,14 @@ features or forecasts for that window change, they read the future.
 - Features: for each bucket, compare the bucket's feature columns on the
   window's test rows (origin + first_day .. origin + last_day) and on all
   training rows (dates <= origin), plus the training target.
-- Forecasts: give the model the *full* perturbed panel (not a truncated one)
-  so the test checks the model itself, not the backtest's truncation.
+- Forecasts: run the model through the normal backtest path on the perturbed
+  panel; the model builder also receives the perturbed panel, so a model
+  that reads anything it is not handed is caught.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
@@ -81,14 +83,37 @@ def feature_leakage_check(
     return results
 
 
-def forecast_leakage_check(model: Any, panel: pd.DataFrame, cfg: Config, windows: list[Window], seed: int) -> list[dict[str, Any]]:
-    """One result per window: did any forecast change when the future was perturbed?"""
-    H = cfg.forecast.horizon_days
+ModelFactoryBuilder = Callable[[pd.DataFrame], Callable[[], Any]]
+
+
+def forecast_leakage_check(
+    make_factory: ModelFactoryBuilder,
+    panel: pd.DataFrame,
+    cfg: Config,
+    windows: list[Window],
+    seed: int,
+    return_forecasts: bool = False,
+) -> list[dict[str, Any]]:
+    """One result per window: did any forecast change when the future was perturbed?
+
+    `make_factory(panel)` returns a zero-argument model builder. It receives the
+    (perturbed) panel so that a model which reads anything beyond what the
+    backtest hands it, such as a full-panel table captured at construction,
+    is caught. The run itself goes through the normal backtest path.
+    """
+    from stocksense.evaluation.backtest import run_one_window
+
     results = []
     for w in windows:
-        a = model.forecast(panel, w.origin, H).sort_values(["series_id", "date"]).reset_index(drop=True)
-        z = model.forecast(perturb_sales_after(panel, w.origin, seed + w.number), w.origin, H)
+        perturbed = perturb_sales_after(panel, w.origin, seed + w.number)
+        a, *_ = run_one_window(make_factory(panel)(), panel, cfg, w)
+        z, *_ = run_one_window(make_factory(perturbed)(), perturbed, cfg, w)
+        a = a.sort_values(["series_id", "date"]).reset_index(drop=True)
         z = z.sort_values(["series_id", "date"]).reset_index(drop=True)
-        n_changed = int((~np.isclose(a["forecast"].to_numpy(), z["forecast"].to_numpy(), rtol=0, atol=0)).sum())
-        results.append({"window": w.number, "forecasts": len(a), "changed": n_changed})
+        same_rows = a[["series_id", "date"]].equals(z[["series_id", "date"]])
+        n_changed = len(a) if not same_rows else int((a["forecast"].to_numpy() != z["forecast"].to_numpy()).sum())
+        row: dict[str, Any] = {"window": w.number, "forecasts": len(a), "changed": n_changed}
+        if return_forecasts:
+            row["original"], row["perturbed"] = a, z
+        results.append(row)
     return results

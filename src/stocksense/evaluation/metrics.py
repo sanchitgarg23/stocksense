@@ -113,3 +113,25 @@ def summarize(
     if not by:
         out = out.drop(columns="_all")
     return out[by + ["wape", "rmsse", "mae", "bias", "bias_flag", "n_rows", "n_pairs", "n_pairs_no_scale", "actual", "forecast"]]
+
+
+def pair_rmsse(scored: pd.DataFrame, scales: pd.DataFrame) -> pd.DataFrame:
+    """RMSSE per (series_id, window); NaN where the scale is 0 or missing."""
+    df = scored.assign(sq_err=(scored["actual"] - scored["forecast"]) ** 2)
+    pair = df.groupby(["series_id", "window"], observed=True)["sq_err"].mean().rename("mse").reset_index()
+    pair = pair.merge(scales, on=["series_id", "window"], how="left")
+    valid = np.isfinite(pair["scale"]) & (pair["scale"] > 0)
+    pair["rmsse"] = np.where(valid, np.sqrt(pair["mse"] / pair["scale"].where(valid, 1.0)), np.nan)
+    return pair[["series_id", "window", "rmsse"]]
+
+
+def paired_bootstrap(diff: np.ndarray, n_resamples: int, confidence: float, rng: np.random.Generator) -> dict[str, float]:
+    """Bootstrap the mean of per-series differences by resampling series with replacement."""
+    d = np.asarray(diff, float)
+    d = d[np.isfinite(d)]
+    idx = rng.integers(0, len(d), size=(n_resamples, len(d)))
+    means = d[idx].mean(axis=1)
+    alpha = (1 - confidence) / 2
+    lo, hi = np.quantile(means, [alpha, 1 - alpha])
+    return {"n_series": int(len(d)), "mean_diff": float(d.mean()), "ci_low": float(lo), "ci_high": float(hi),
+            "share_resamples_below_0": float((means < 0).mean())}

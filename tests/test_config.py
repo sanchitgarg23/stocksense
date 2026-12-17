@@ -222,12 +222,39 @@ def test_invalid_backtest_rejected(raw: dict[str, Any], changes: dict[str, Any],
 # --- models ----------------------------------------------------------------------
 
 
-def test_models_are_exactly_the_four_chosen() -> None:
+def test_models_are_exactly_the_six_chosen() -> None:
     m = load_config(CONFIG_PATH).models
     assert m.seasonal_naive.season_length_days == 7
-    assert m.sarimax.order == (1, 0, 1) and m.sarimax.seasonal_order == (1, 0, 1, 7)
-    assert m.random_forest.n_estimators > 0
-    assert m.xgboost.objective == "reg:tweedie"
+    assert m.weekday_mean_4.weeks == 4
+    assert 1 <= len(m.sarimax.candidates) <= 6
+    assert all(c.seasonal_order[3] == 7 for c in m.sarimax.candidates)
+    assert m.sarimax.fallback == "weekday_mean_4"
+    assert m.ensemble.members == ("sarimax", "random_forest", "xgboost")
+
+
+def test_search_spaces_respect_the_limits() -> None:
+    m = load_config(CONFIG_PATH).models
+    assert len(m.random_forest.configs) <= 12 and len(m.xgboost.configs) <= 20
+    assert {c["scaling"] for c in m.random_forest.configs} == {"none", "series_mean"}
+    assert {c["scaling"] for c in m.xgboost.configs} == {"none", "series_mean"}
+    assert {c["objective"] for c in m.xgboost.configs} == {"reg:squarederror", "reg:tweedie"}
+    ids = [c["config_id"] for c in m.random_forest.configs + m.xgboost.configs]
+    assert len(ids) == len(set(ids))
+
+
+def test_too_many_configurations_rejected(raw: dict[str, Any]) -> None:
+    bad = copy.deepcopy(raw)
+    bad["models"]["random_forest"]["search"]["params"] *= 2  # 2 x 12 = 24 > 12
+    with pytest.raises(ConfigError, match="at most 12"):
+        parse_config(bad)
+    bad = copy.deepcopy(raw)
+    bad["models"]["xgboost"]["search"]["params"].append(bad["models"]["xgboost"]["search"]["params"][0])  # 24 > 20
+    with pytest.raises(ConfigError, match="at most 20"):
+        parse_config(bad)
+    bad = copy.deepcopy(raw)
+    bad["models"]["sarimax"]["candidates"].append({"order": [3, 0, 0], "seasonal_order": [1, 0, 0, 7]})
+    with pytest.raises(ConfigError, match="1 to 6"):
+        parse_config(bad)
 
 
 @pytest.mark.parametrize("name", ["ets", "naive", "moving_average"])
@@ -238,7 +265,7 @@ def test_unknown_model_rejected(raw: dict[str, Any], name: str) -> None:
         parse_config(bad)
 
 
-@pytest.mark.parametrize("name", ["seasonal_naive", "sarimax", "random_forest", "xgboost"])
+@pytest.mark.parametrize("name", ["seasonal_naive", "weekday_mean_4", "sarimax", "random_forest", "xgboost", "ensemble"])
 def test_missing_model_rejected(raw: dict[str, Any], name: str) -> None:
     bad = copy.deepcopy(raw)
     del bad["models"][name]
@@ -246,41 +273,67 @@ def test_missing_model_rejected(raw: dict[str, Any], name: str) -> None:
         parse_config(bad)
 
 
+def _set(node: dict[str, Any], dotted: str, value: Any) -> None:
+    *parents, leaf = dotted.split(".")
+    for key in parents:
+        node = node[int(key)] if isinstance(node, list) else node[key]
+    node[leaf] = value
+
+
 @pytest.mark.parametrize(
-    ("model", "key", "value"),
+    ("dotted", "value"),
     [
-        ("seasonal_naive", "season_length_days", 0),
-        ("sarimax", "order", [1, 0]),
-        ("sarimax", "order", [1, -1, 1]),
-        ("sarimax", "seasonal_order", [1, 0, 1, 1]),
-        ("sarimax", "trend", "quadratic"),
-        ("sarimax", "enforce_stationarity", "no"),
-        ("sarimax", "maxiter", 0),
-        ("random_forest", "n_estimators", 0),
-        ("random_forest", "max_depth", 0),
-        ("random_forest", "max_features", 1.5),
-        ("random_forest", "max_features", "all"),
-        ("random_forest", "n_jobs", 0),
-        ("xgboost", "learning_rate", 0),
-        ("xgboost", "subsample", 1.2),
-        ("xgboost", "objective", "reg:absoluteerror"),
-        ("xgboost", "tweedie_variance_power", 2.0),
-        ("xgboost", "early_stopping_rounds", 500),
-        ("xgboost", "max_leaves", 31),  # unknown key = likely typo
+        ("seasonal_naive.season_length_days", 0),
+        ("weekday_mean_4.weeks", 0),
+        ("weekday_mean_4.max_lookback_weeks", 2),
+        ("sarimax.candidates.0.order", [1, 0]),
+        ("sarimax.candidates.0.order", [1, -1, 1]),
+        ("sarimax.candidates.0.seasonal_order", [1, 0, 1, 1]),
+        ("sarimax.candidates.0.order", [1, 1, 1]),  # different d: AICs not comparable
+        ("sarimax.trend", "quadratic"),
+        ("sarimax.exog", ["is_event", "temperature"]),
+        ("sarimax.enforce_stationarity", "no"),
+        ("sarimax.maxiter", 0),
+        ("sarimax.implausible_ratio", 1.0),
+        ("sarimax.fallback", "sarimax"),
+        ("sarimax.time_check.budget_seconds", 0),
+        ("random_forest.search.params.0.n_estimators", 0),
+        ("random_forest.search.params.0.max_depth", 0),
+        ("random_forest.search.params.0.max_features", 1.5),
+        ("random_forest.search.params.0.max_features", "all"),
+        ("random_forest.search.scaling", ["none", "log"]),
+        ("random_forest.n_jobs", 0),
+        ("xgboost.search.params.0.learning_rate", 0),
+        ("xgboost.search.params.0.subsample", 1.2),
+        ("xgboost.search.objective", ["reg:absoluteerror"]),
+        ("xgboost.tweedie_variance_power", 2.0),
+        ("xgboost.early_stopping_rounds", 5000),
+        ("xgboost.search.params.0.max_leaves", 31),  # unknown key = likely typo
+        ("ensemble.members", ["sarimax"]),
+        ("ensemble.members", ["sarimax", "seasonal_naive"]),
     ],
 )
-def test_invalid_model_settings_rejected(raw: dict[str, Any], model: str, key: str, value: Any) -> None:
+def test_invalid_model_settings_rejected(raw: dict[str, Any], dotted: str, value: Any) -> None:
     bad = copy.deepcopy(raw)
-    bad["models"][model][key] = value
+    _set(bad["models"], dotted, value)
     with pytest.raises(ConfigError):
         parse_config(bad)
 
 
 def test_random_forest_accepts_null_depth_and_named_max_features(raw: dict[str, Any]) -> None:
     ok = copy.deepcopy(raw)
-    ok["models"]["random_forest"].update({"max_depth": None, "max_features": "sqrt"})
+    ok["models"]["random_forest"]["search"]["params"][0].update({"max_depth": None, "max_features": "sqrt"})
     rf = parse_config(ok).models.random_forest
-    assert rf.max_depth is None and rf.max_features == "sqrt"
+    assert rf.configs[0]["max_depth"] is None and rf.configs[0]["max_features"] == "sqrt"
+
+
+@pytest.mark.parametrize(("key", "value"), [("leakage_check_windows", [4]), ("frozen_tag", "has space"),
+                                            ("bootstrap", {"n_resamples": 100, "confidence": 1.0})])
+def test_invalid_phase3_evaluation_settings(raw: dict[str, Any], key: str, value: Any) -> None:
+    bad = copy.deepcopy(raw)
+    bad["evaluation"][key] = value
+    with pytest.raises(ConfigError):
+        parse_config(bad)
 
 
 # --- metrics and inventory ------------------------------------------------------------

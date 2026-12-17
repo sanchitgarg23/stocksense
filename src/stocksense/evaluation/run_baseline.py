@@ -16,6 +16,7 @@ import pandas as pd
 from stocksense.config import Config, ConfigError, load_config
 from stocksense.data.pipeline import load_panel
 from stocksense.evaluation.backtest import PERIODS, metric_tables, run_backtest, window_scales
+from stocksense.evaluation.diagnostics import repeated_week_levels
 from stocksense.evaluation.folds import Window, windows_from_config
 from stocksense.evaluation.leakage import forecast_leakage_check
 from stocksense.evaluation.selection import candidates_from_tables, select_model
@@ -36,7 +37,7 @@ def _fmt_table(df: pd.DataFrame, label_cols: list[str]) -> str:
 
 
 def build_report(cfg: Config, windows: list[Window], tables: dict[str, pd.DataFrame], selection: dict[str, Any],
-                 leakage: list[dict[str, Any]], scored: pd.DataFrame) -> str:
+                 leakage: list[dict[str, Any]], scored: pd.DataFrame, levels: pd.DataFrame | None = None) -> str:
     out = ["# Seasonal-naive baseline", ""]
     out.append(
         "Forecast = the last 7 known days repeated across the 28-day horizon (missing days fall back to the "
@@ -49,6 +50,13 @@ def build_report(cfg: Config, windows: list[Window], tables: dict[str, pd.DataFr
     out += ["", "## Overall by period", "", _fmt_table(tables["overall"], ["period"])]
     for key, label in (("category", "cat_id"), ("store", "store_id"), ("bucket", "bucket")):
         out += ["", f"## By {key}", "", _fmt_table(tables[key], ["period", label])]
+    if levels is not None:
+        out += ["", "## Why the bias: the repeated week versus the window", "",
+                "Mean daily units, all series, closure days left out. A negative gap means the repeated week was "
+                "lower than the window, so repeating it under-forecasts.", "",
+                "| Window | Repeated week | Repeated-week mean | Window mean | Gap | Lowest repeated day |", "|---|---|---|---|---|---|"]
+        out += [f"| {r.window} | {r.repeated_week} | {r.repeated_week_mean:.0f} | {r.window_mean:.0f} | "
+                f"{r.level_gap:+.1%} | {r.lowest_repeated_day} |" for r in levels.itertuples()]
     out += ["", "## Model selection on tuning windows", ""]
     for name, s in selection.items():
         out.append(f"- **{name}**: chose `{s['chosen']}`: {s['reason']}. Mean RMSSE {s['mean_rmsse']:.3f}, "
@@ -57,7 +65,7 @@ def build_report(cfg: Config, windows: list[Window], tables: dict[str, pd.DataFr
     out += ["", "## Checks", "",
             f"- Closure rows scored: {len(closure_rows)} (all forecast 0: {bool((closure_rows['forecast'] == 0).all())}); "
             f"their recorded sales sum to {closure_rows['actual'].sum():.0f}.",
-            f"- Forecast leakage check (future sales replaced with random values, full panel given to the model): "
+            f"- Forecast leakage check (future sales replaced with random values; model rebuilt and refit on the altered panel): "
             f"{sum(r['changed'] for r in leakage)} of {sum(r['forecasts'] for r in leakage):,} forecasts changed.",
             "- Reporting windows 4-6 are shown for the baseline only. Other models stay locked out of them "
             "until Phase 3 selection is final."]
@@ -68,7 +76,7 @@ def run(cfg: Config) -> dict[str, Any]:
     panel = load_panel(cfg)
     windows = windows_from_config(cfg, panel["date"].min(), panel["date"].max())
     model = SeasonalNaive.from_config(cfg)
-    scored = run_backtest(model, panel, cfg, windows)
+    scored = run_backtest(lambda: SeasonalNaive.from_config(cfg), panel, cfg, windows).scored
     scales = window_scales(panel, cfg, windows)
     tables = metric_tables(scored, scales, cfg)
 
@@ -81,8 +89,9 @@ def run(cfg: Config) -> dict[str, Any]:
         selection[period] = {"chosen": res.chosen, "reason": res.reason, "mean_rmsse": float(row["mean_rmsse"]),
                              "wape": float(row["wape"]), "bias": float(row["bias"]), "bias_flag": bool(row["bias_flag"])}
 
-    leakage = forecast_leakage_check(model, panel, cfg, windows, cfg.project.seed)
-    report_md = build_report(cfg, windows, tables, selection, leakage, scored)
+    leakage = forecast_leakage_check(lambda _p: lambda: SeasonalNaive.from_config(cfg), panel, cfg, windows, cfg.project.seed)
+    levels = repeated_week_levels(panel, windows, cfg.models.seasonal_naive.season_length_days, cfg.closures.month_days)
+    report_md = build_report(cfg, windows, tables, selection, leakage, scored, levels)
 
     o = cfg.evaluation.outputs
     cfg.paths.reports_dir.mkdir(parents=True, exist_ok=True)
@@ -90,6 +99,7 @@ def run(cfg: Config) -> dict[str, Any]:
     metrics = {k: v.to_dict(orient="records") for k, v in tables.items()}
     metrics["selection"] = selection
     metrics["forecast_leakage"] = leakage
+    metrics["repeated_week_levels"] = levels.to_dict(orient="records")
     (cfg.paths.reports_dir / o["baseline_metrics"]).write_text(json.dumps(metrics, indent=2, default=str) + "\n")
     (cfg.paths.reports_dir / o["baseline_report"]).write_text(report_md)
     return {"report": report_md, "leakage": leakage, "tables": tables}

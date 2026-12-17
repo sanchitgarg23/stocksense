@@ -6,7 +6,6 @@ from __future__ import annotations
 import pandas as pd
 
 from stocksense.config import Bucket, Config
-from stocksense.evaluation.backtest import run_backtest
 from stocksense.evaluation.leakage import feature_leakage_check, forecast_leakage_check, perturb_sales_after
 from stocksense.features.run import leaky_lag_1
 from stocksense.models.baseline import SeasonalNaive
@@ -53,28 +52,37 @@ def test_lag_one_day_too_short_is_caught_only_in_its_bucket(panel, fx_cfg: Confi
 
 
 def test_seasonal_naive_forecasts_do_not_change(panel, fx_cfg: Config, fx_windows) -> None:
-    results = forecast_leakage_check(SeasonalNaive.from_config(fx_cfg), panel, fx_cfg, fx_windows, seed=3)
+    results = forecast_leakage_check(lambda _p: lambda: SeasonalNaive.from_config(fx_cfg), panel, fx_cfg, fx_windows, seed=3)
     assert all(r["changed"] == 0 and r["forecasts"] > 0 for r in results)
 
 
 class _PeekingModel:
-    """Deliberately leaky: forecasts tomorrow's actual sales if it can see them."""
+    """Deliberately leaky: built with the full panel, it forecasts the actual future sales."""
 
     name = "seasonal_naive"
+    settings: dict = {}
 
-    def forecast(self, history: pd.DataFrame, origin: pd.Timestamp, horizon_days: int) -> pd.DataFrame:
-        dates = pd.date_range(origin + pd.Timedelta(days=1), periods=horizon_days)
-        h = history[history["date"].isin(dates)][["series_id", "date", "units_sold"]]
-        grid = pd.MultiIndex.from_product([sorted(history["series_id"].unique()), dates], names=["series_id", "date"])
-        out = h.set_index(["series_id", "date"]).reindex(grid).fillna(0).reset_index()
-        return out.rename(columns={"units_sold": "forecast"})
+    def __init__(self, full_panel: pd.DataFrame) -> None:
+        self.full = full_panel
+
+    def fit(self, train: pd.DataFrame) -> "_PeekingModel":
+        self.origin = train["date"].max()
+        return self
+
+    def predict(self, horizon: int, future: pd.DataFrame) -> pd.DataFrame:
+        dates = pd.date_range(self.origin + pd.Timedelta(days=1), periods=horizon)
+        h = self.full[self.full["date"].isin(dates)][["series_id", "date", "units_sold"]]
+        return h.fillna(0).rename(columns={"units_sold": "forecast"}).reset_index(drop=True)
 
 
 def test_peeking_model_is_caught(panel, fx_cfg: Config, fx_windows) -> None:
-    results = forecast_leakage_check(_PeekingModel(), panel, fx_cfg, fx_windows[:2], seed=3)
+    results = forecast_leakage_check(lambda p: lambda: _PeekingModel(p), panel, fx_cfg, fx_windows[:2], seed=3)
     assert all(r["changed"] > 0 for r in results)
 
 
-def test_backtest_only_hands_the_model_history_up_to_origin(panel, fx_cfg: Config, fx_windows) -> None:
-    scored = run_backtest(_PeekingModel(), panel, fx_cfg, fx_windows[:1])
-    assert (scored["forecast"] == 0).all()  # it saw nothing to copy
+def test_future_frame_has_no_sales(panel, fx_cfg: Config, fx_windows) -> None:
+    from stocksense.models.base import SALES_DERIVED_COLUMNS, known_future
+
+    w = fx_windows[0]
+    fut = known_future(panel[(panel["date"] >= w.test_start) & (panel["date"] <= w.test_end)])
+    assert not set(SALES_DERIVED_COLUMNS) & set(fut.columns)

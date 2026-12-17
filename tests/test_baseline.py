@@ -36,7 +36,7 @@ def _window(number: int, role: str, origin: pd.Timestamp = ORIGIN) -> Window:
 
 def test_repeats_last_seven_known_days(fx_cfg: Config) -> None:
     p = _tiny_panel()
-    fc = SeasonalNaive(7, 52, ()).forecast(p, ORIGIN, 28)
+    fc = SeasonalNaive(7, 52, ()).fit(p[p["date"] <= ORIGIN]).predict(28)
     a = fc[fc.series_id == "A"].set_index("date")["forecast"]
     y = p[p.series_id == "A"].set_index("date")["units_sold"]
     last7 = y[ORIGIN - pd.Timedelta(days=6): ORIGIN].to_numpy()
@@ -47,7 +47,7 @@ def test_repeats_last_seven_known_days(fx_cfg: Config) -> None:
 def test_missing_day_falls_back_to_same_weekday_a_week_earlier() -> None:
     p = _tiny_panel()
     origin = pd.Timestamp("2015-12-27")  # 12-25 (closure) is in the last 7 days
-    fc = SeasonalNaive(7, 52, ("12-25",)).forecast(p, origin, 7).set_index(["series_id", "date"])["forecast"]
+    fc = SeasonalNaive(7, 52, ("12-25",)).fit(p[p["date"] <= origin]).predict(7).set_index(["series_id", "date"])["forecast"]
     y = p[p.series_id == "A"].set_index("date")["units_sold"]
     # Slot for 12-25 maps to forecast day 2016-01-01; it uses 12-18 instead.
     assert fc[("A", pd.Timestamp("2016-01-01"))] == y[pd.Timestamp("2015-12-18")]
@@ -55,20 +55,21 @@ def test_missing_day_falls_back_to_same_weekday_a_week_earlier() -> None:
 
 
 def test_no_known_history_forecasts_zero() -> None:
-    fc = SeasonalNaive(7, 52, ()).forecast(_tiny_panel(), ORIGIN, 28)
+    p = _tiny_panel()
+    fc = SeasonalNaive(7, 52, ()).fit(p[p["date"] <= ORIGIN]).predict(28)
     assert (fc.loc[fc.series_id == "B", "forecast"] == 0).all()  # B not launched by the origin
 
 
 def test_backtest_forces_zero_on_closure_and_still_scores_it(fx_cfg: Config) -> None:
     p = _tiny_panel()
-    scored = run_backtest(SeasonalNaive(7, 52, fx_cfg.closures.month_days), p, fx_cfg, [_window(1, ROLE_TUNING)])
+    scored = run_backtest(lambda: SeasonalNaive(7, 52, fx_cfg.closures.month_days), p, fx_cfg, [_window(1, ROLE_TUNING)]).scored
     xmas = scored[scored["date"] == pd.Timestamp("2015-12-25")]
     assert len(xmas) == 1 and xmas["is_closure"].all()  # A only: B not launched yet
     assert (xmas["forecast"] == 0).all() and (xmas["actual"] > 0).all()
 
 
 def test_backtest_excludes_not_launched_days(fx_cfg: Config) -> None:
-    scored = run_backtest(SeasonalNaive(7, 52, ()), _tiny_panel(), fx_cfg, [_window(1, ROLE_TUNING)])
+    scored = run_backtest(lambda: SeasonalNaive(7, 52, ()), _tiny_panel(), fx_cfg, [_window(1, ROLE_TUNING)]).scored
     b = scored[scored.series_id == "B"]
     assert b["date"].min() == pd.Timestamp("2015-12-30")
     assert len(scored[scored.series_id == "A"]) == 28
@@ -76,7 +77,7 @@ def test_backtest_excludes_not_launched_days(fx_cfg: Config) -> None:
 
 
 def test_backtest_adds_horizon_day_and_bucket(fx_cfg: Config) -> None:
-    scored = run_backtest(SeasonalNaive(7, 52, ()), _tiny_panel(), fx_cfg, [_window(1, ROLE_TUNING)])
+    scored = run_backtest(lambda: SeasonalNaive(7, 52, ()), _tiny_panel(), fx_cfg, [_window(1, ROLE_TUNING)]).scored
     a = scored[scored.series_id == "A"].set_index("horizon_day")
     assert a.loc[1, "bucket"] == "d01_07" and a.loc[7, "bucket"] == "d01_07"
     assert a.loc[8, "bucket"] == "d08_14" and a.loc[28, "bucket"] == "d22_28"
@@ -86,14 +87,13 @@ def test_reporting_windows_locked_for_other_models(fx_cfg: Config) -> None:
     class Other(SeasonalNaive):
         name = "xgboost"
 
-    model = Other(7, 52, ())
     with pytest.raises(ReportingWindowLocked, match="reporting windows \\[4\\]"):
-        run_backtest(model, _tiny_panel(), fx_cfg, [_window(4, ROLE_REPORTING)])
-    run_backtest(model, _tiny_panel(), fx_cfg, [_window(1, ROLE_TUNING)])  # tuning windows are fine
+        run_backtest(lambda: Other(7, 52, ()), _tiny_panel(), fx_cfg, [_window(4, ROLE_REPORTING)])
+    run_backtest(lambda: Other(7, 52, ()), _tiny_panel(), fx_cfg, [_window(1, ROLE_TUNING)])  # tuning windows are fine
 
 
 def test_metric_tables_have_periods_with_and_without_window_1(panel, fx_cfg: Config, fx_windows) -> None:
-    scored = run_backtest(SeasonalNaive.from_config(fx_cfg), panel, fx_cfg, fx_windows)
+    scored = run_backtest(lambda: SeasonalNaive.from_config(fx_cfg), panel, fx_cfg, fx_windows).scored
     tables = metric_tables(scored, window_scales(panel, fx_cfg, fx_windows), fx_cfg)
     assert list(tables["by_window"]["window"]) == [1, 2, 3, 4, 5, 6]
     assert list(tables["overall"]["period"]) == ["tuning (W1-3)", "tuning excl. W1 (W2-3)", "reporting (W4-6)"]
