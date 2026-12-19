@@ -19,7 +19,7 @@ from stocksense.evaluation.folds import ROLE_REPORTING
 from stocksense.evaluation.freeze import FrozenSelectionError, load_verified_frozen, write_frozen
 from stocksense.evaluation.leakage import forecast_leakage_check
 from stocksense.models import sarimax as sarimax_mod
-from stocksense.models.base import finalize, known_future
+from stocksense.models.base import finalize
 from stocksense.models.baseline import WeekdayMean
 from stocksense.models.ensemble import EnsembleModel, combine
 from stocksense.models.registry import factory

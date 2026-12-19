@@ -10,7 +10,7 @@ Models, frozen rules and past results are not changed.
       `sanchitgarg23/stocksense` returned 404, so the git remote stays on the
       old address (GitHub redirects it after a rename). The site's base path
       is `/stocksense`; the Pages build takes it from the repository name.
-- [ ] CI (GitHub Actions)
+- [x] CI (GitHub Actions): `.github/workflows/ci.yml`. Ruff (correctness rules) and pytest on synthetic fixtures, with a guard that fails if real data is present; web type check, bun tests, static build, Playwright. pip, npm cache. Badge in README. Lint found 2 issues: an unused test import (removed) and an unused variable in compare.py (renamed `_selected`; its lookup still runs, so behaviour is unchanged).
 - [ ] GitHub Pages deployment and live-site check
 - [ ] On-order marker and phone accuracy table
 - [ ] LICENSE, data note, repository description and topics, GIF

@@ -108,6 +108,7 @@ docs/data.md            dataset, schema, validation, backtest windows, caveats
 docs/modelling.md       buckets, features, closures, models, metrics, selection, freeze, limits
 docs/inventory.md       rolling forecasts, intervals, shift warning, reorder policy, simulation, export
 frozen/                 phase3_selection.json and phase4_rules.json (tracked, tagged)
+.github/workflows/       ci.yml (lint, tests on synthetic fixtures, web checks), pages.yml (deploy main)
 scripts/                thin CLIs (download_data, check_real_output, verify_real_data)
 data/{raw,interim,processed}/   data (git-ignored)
 artifacts/{models,reports}/     run outputs (git-ignored)

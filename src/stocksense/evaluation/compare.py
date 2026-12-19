@@ -100,7 +100,7 @@ def run(cfg: Config) -> dict[str, Any]:
 
     scored = pd.concat([r.scored for r in results.values()] + [_ensemble_scored(results, members)], ignore_index=True)
     models = list(BASE_MODELS) + ["ensemble"]
-    selected, best_base = frozen["selected_model"], frozen["best_baseline"]
+    _selected, best_base = frozen["selected_model"], frozen["best_baseline"]  # lookup kept: fails loudly if missing
 
     # Metric tables per model.
     tables: dict[str, pd.DataFrame] = {}

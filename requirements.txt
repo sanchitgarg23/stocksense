@@ -19,4 +19,5 @@ jupyterlab>=4.0,<5
 
 # Testing and the website data contract
 pytest>=8.0,<10
+ruff>=0.8,<1             # lint (correctness rules in pyproject.toml)
 jsonschema>=4.20,<5   # validates web/public/data against schema.json

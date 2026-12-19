@@ -1,5 +1,7 @@
 # StockSense
 
+[![CI](https://github.com/sanchitgarg23/stocksense/actions/workflows/ci.yml/badge.svg)](https://github.com/sanchitgarg23/stocksense/actions/workflows/ci.yml)
+
 Forecasts 28 days of daily demand for 90 Walmart products and turns the
 forecasts into weekly reorder recommendations: how much to order, how long
 stock will last, and which products need attention first.
@@ -155,6 +157,11 @@ make export       # refit on all data, write web/public/data/*.json
 
 `compare`, `inventory` and `export` refuse to run if a frozen file differs
 from its tagged version. `make help` lists every target.
+
+**CI** ([workflow](.github/workflows/ci.yml)) runs on every push: ruff lint
+and the Python tests on synthetic M5-shaped fixtures (it fails if any real data
+file is present), then the web type check, unit tests, static build and
+Playwright browser tests. Lighthouse runs locally only.
 
 **Checks, run on 19 Dec 2026 at commit b0047cd** with `make checks`. Each
 check's full output is in [docs/verification](docs/verification):
