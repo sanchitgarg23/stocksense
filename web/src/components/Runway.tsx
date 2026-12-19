@@ -6,7 +6,7 @@
 //   tick ▼       an order placed now arrives here (start of day lead time + 1)
 // If the bar ends before the tick, stock runs out before the delivery.
 import { addDays } from "@/lib/reorder";
-import { fmtDay, plural } from "@/lib/format";
+import { fmtDay, fmtInt, plural } from "@/lib/format";
 import type { Status } from "@/lib/types";
 
 const FILL: Record<Status, string> = {
@@ -130,8 +130,18 @@ export function Runway({ days, daysBound, leadTime, status, horizon, arrivals = 
           </g>
         ))}
         {arrivals.map((a) => (
-          <g key={`${a.day}-${a.quantity}`}>
-            <line x1={pct(a.day - 1, horizon)} x2={pct(a.day - 1, horizon)} y1="28" y2="58" stroke="var(--ink-2)" strokeWidth="1.5" strokeDasharray="3 2" />
+          // Stock on order: a hollow square and "+N" above the bar, and a dashed line through it at the start of
+          // its arrival day. Nudged 4px in at day 1 so it never sits on the bar's edge. Shape and text, not colour.
+          <g
+            key={`${a.day}-${a.quantity}`}
+            data-testid="runway-arrival"
+            style={{ transform: `translateX(${a.day - 1 === 0 ? "4px" : pct(a.day - 1, horizon)})` }}
+          >
+            <line x1="0" x2="0" y1="29" y2="57" stroke="var(--ink)" strokeWidth="2" strokeDasharray="4 2" />
+            <rect x="-3" y="22" width="8" height="8" fill="var(--paper)" stroke="var(--ink)" strokeWidth="1.5" />
+            <text x="8" y="27" dominantBaseline="middle" fontSize="12.5" fill="var(--ink)">
+              +{fmtInt(a.quantity)}
+            </text>
           </g>
         ))}
         <g className="motion-explain" style={{ transform: `translateX(${pct(delivery, horizon)})` }}>
@@ -154,8 +164,9 @@ export function Runway({ days, daysBound, leadTime, status, horizon, arrivals = 
         <figcaption className="mt-1 flex flex-wrap gap-x-4 text-xs text-ink-2">
           {arrivals.map((a) => (
             <span key={`${a.day}-${a.quantity}`} className="inline-flex items-center gap-1.5">
-              <svg width="4" height="12" aria-hidden="true">
-                <line x1="2" x2="2" y1="0" y2="12" stroke="var(--ink-2)" strokeWidth="1.5" strokeDasharray="3 2" />
+              <svg width="10" height="14" aria-hidden="true">
+                <rect x="1" y="1" width="8" height="8" fill="var(--paper)" stroke="var(--ink)" strokeWidth="1.5" />
+                <line x1="5" x2="5" y1="9" y2="14" stroke="var(--ink)" strokeWidth="2" strokeDasharray="4 2" />
               </svg>
               {plural(a.quantity, "unit")} on order (simulated) {a.quantity === 1 ? "arrives" : "arrive"} at the start of {fmtDay(addDays(origin, a.day))}
             </span>

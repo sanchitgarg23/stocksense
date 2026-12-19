@@ -196,6 +196,7 @@ export default function ResultsPage() {
             })}
             highlight={(i) => rep[i].model === sel || rep[i].model === base}
             testId="accuracy-table"
+            stackOnPhone
           />
         </div>
         <p className="mt-2 text-xs text-ink-2">

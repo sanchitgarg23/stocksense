@@ -1,5 +1,5 @@
 // Full-page screenshots of every page at 375, 768 and 1440 px, light and dark.
-// Usage: node scripts/screenshots.mjs <out-dir> [base-url]
+// Usage: node scripts/screenshots.mjs <out-dir> [base-url] [pages, e.g. product,results]
 // Needs the static site served, e.g. `node scripts/serve.mjs --base /stocksense --port 4173`.
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -26,6 +26,8 @@ const pages = [
   ["method", "/method/"],
   ["not-found", "/no-such-page/"],
 ];
+const only = process.argv[4] ? new Set(process.argv[4].split(",")) : null;
+if (only) for (let i = pages.length - 1; i >= 0; i--) if (!only.has(pages[i][0])) pages.splice(i, 1);
 const widths = [375, 768, 1440];
 const themes = ["light", "dark"];
 

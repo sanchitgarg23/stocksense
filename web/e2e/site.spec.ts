@@ -167,6 +167,37 @@ test.describe("mobile @mobile", () => {
   });
 });
 
+test.describe("readability fixes", () => {
+  test("stock on order arriving on day 1 is marked inside the runway with its quantity", async ({ page }) => {
+    type Arrival = { quantity: number; arrives: string };
+    const day1 = meta.forecast.start as string;
+    const row = overview.series.find((r: { on_order_arrivals: Arrival[] }) => r.on_order_arrivals?.some((a) => a.arrives === day1));
+    test.skip(!row, "no product has stock arriving on day 1");
+    await page.goto(`./product/${row.series_id}/`);
+    const marker = page.getByTestId("runway-arrival").first();
+    await expect(marker).toBeVisible();
+    const qty = row.on_order_arrivals.find((a: Arrival) => a.arrives === day1).quantity;
+    await expect(marker).toContainText(`+${qty}`);
+    const bar = await page.getByTestId("runway-detail").boundingBox();
+    const box = await marker.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(bar!.x); // inside the bar, not hidden on its left edge
+  });
+
+  test("phone accuracy table fits without sideways scrolling @mobile", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "mobile project only");
+    await page.goto("./results/");
+    const table = page.getByTestId("accuracy-table");
+    await table.scrollIntoViewIfNeeded();
+    const fits = await table.evaluate((t) => {
+      const box = t.parentElement!;
+      return box.scrollWidth <= box.clientWidth + 1 && t.getBoundingClientRect().right <= window.innerWidth;
+    });
+    expect(fits).toBe(true);
+    await expect(table.getByRole("rowheader", { name: /XGBoost/ })).toBeVisible();
+    await expect(table.locator('td[data-label="RMSSE, 4–6"]').first()).toBeVisible();
+  });
+});
+
 test.describe("keyboard and accessibility", () => {
   test("skip link is the first stop and reaches the content", async ({ page }) => {
     await page.goto("./");
