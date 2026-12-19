@@ -1,22 +1,22 @@
 # command: make web WEB_BASE_PATH=/stocksense
-# commit:  0ee9e3f
-# started: 2026-12-19 16:24:34 IST
+# commit:  3c307cf
+# started: 2026-12-19 17:18:34 IST
 
 cd web && npx tsc --noEmit
 cd web && NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_BASE_PATH=/stocksense npx next build
 ▲ Next.js 16.5.3 (Turbopack)
-✓ Running next.config.ts took 59ms
+✓ Running next.config.ts took 63ms
 
   Creating an optimized production build ...
-✓ Compiled successfully in 434ms
+✓ Compiled successfully in 511ms
   Running TypeScript ...
-  Finished TypeScript in 881ms ...
+  Finished TypeScript in 1061ms ...
   Collecting page data using 9 workers ...
   Generating static pages using 9 workers (0/97) ...
   Generating static pages using 9 workers (24/97) 
   Generating static pages using 9 workers (48/97) 
   Generating static pages using 9 workers (72/97) 
-✓ Generating static pages using 9 workers (97/97) in 556ms
+✓ Generating static pages using 9 workers (97/97) in 691ms
   Finalizing page optimization ...
 
 Route (app)
@@ -37,4 +37,4 @@ Route (app)
 ●  (SSG)     prerendered as static HTML (uses generateStaticParams)
 
 
-# finished: 2026-12-19 16:24:38 IST, exit code 0
+# finished: 2026-12-19 17:18:39 IST, exit code 0

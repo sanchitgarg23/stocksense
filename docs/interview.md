@@ -20,8 +20,8 @@ costs are simulated.
   minimums per forecast horizon, a test that randomises all future sales and
   must catch a planted lag-1 leak, and git-tagged freezes of the model choice
   and inventory rules before final scoring. Shipped a static Next.js site with
-  CI: 321 Python, 27 web unit and 27 browser tests; Lighthouse
-  95–100 performance and 100 accessibility.
+  CI: 356 Python, 27 web unit and 30 browser tests; Lighthouse
+  93–100 performance and 100 accessibility.
 
 ## Likely questions
 
