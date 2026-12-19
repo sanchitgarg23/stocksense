@@ -1,12 +1,12 @@
 # command: bash -c cd web && bun test src
-# commit:  a49e1f4
-# started: 2026-12-19 12:01:37 IST
+# commit:  0ee9e3f
+# started: 2026-12-19 16:24:38 IST
 
 bun test v1.3.14 (0d9b296a)
 
  27 pass
  0 fail
  10407 expect() calls
-Ran 27 tests across 2 files. [159.00ms]
+Ran 27 tests across 2 files. [135.00ms]
 
-# finished: 2026-12-19 12:01:37 IST, exit code 0
+# finished: 2026-12-19 16:24:38 IST, exit code 0

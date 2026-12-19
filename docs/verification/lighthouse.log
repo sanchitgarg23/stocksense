@@ -1,17 +1,17 @@
 # command: bash -c cd web && node scripts/lighthouse.mjs http://localhost:4173/stocksense ../docs/lighthouse.json
-# commit:  a49e1f4
-# started: 2026-12-19 12:01:48 IST
+# commit:  0ee9e3f
+# started: 2026-12-19 16:24:53 IST
 
-{"page":"overview","formFactor":"mobile","performance":95,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":2403,"cls":0,"tbt_ms":7}
-{"page":"product","formFactor":"mobile","performance":100,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":1202,"cls":0,"tbt_ms":27}
-{"page":"simulator","formFactor":"mobile","performance":100,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":902,"cls":0,"tbt_ms":5}
-{"page":"results","formFactor":"mobile","performance":99,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":1502,"cls":0,"tbt_ms":40}
-{"page":"method","formFactor":"mobile","performance":100,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":1053,"cls":0,"tbt_ms":16}
+{"page":"overview","formFactor":"mobile","performance":95,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":2402,"cls":0,"tbt_ms":5}
+{"page":"product","formFactor":"mobile","performance":100,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":1202,"cls":0,"tbt_ms":22}
+{"page":"simulator","formFactor":"mobile","performance":100,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":902,"cls":0,"tbt_ms":4}
+{"page":"results","formFactor":"mobile","performance":97,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":1952,"cls":0,"tbt_ms":54}
+{"page":"method","formFactor":"mobile","performance":100,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":1052,"cls":0,"tbt_ms":6}
 {"page":"overview","formFactor":"desktop","performance":100,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":482,"cls":0,"tbt_ms":0}
 {"page":"product","formFactor":"desktop","performance":100,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":282,"cls":0,"tbt_ms":0}
-{"page":"simulator","formFactor":"desktop","performance":100,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":244,"cls":0,"tbt_ms":0}
-{"page":"results","formFactor":"desktop","performance":100,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":362,"cls":0,"tbt_ms":0}
+{"page":"simulator","formFactor":"desktop","performance":100,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":241,"cls":0,"tbt_ms":0}
+{"page":"results","formFactor":"desktop","performance":100,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":402,"cls":0,"tbt_ms":0}
 {"page":"method","formFactor":"desktop","performance":100,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":282,"cls":0,"tbt_ms":0}
 All pages 90+ for performance and accessibility.
 
-# finished: 2026-12-19 12:02:40 IST, exit code 0
+# finished: 2026-12-19 16:25:45 IST, exit code 0

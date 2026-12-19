@@ -245,14 +245,14 @@ Playwright browser tests. Lighthouse runs locally only. A second workflow
 committed JSON in `web/public/data` and deploys it to GitHub Pages; CI never
 reruns the pipeline or touches the M5 data.
 
-**Checks, run on 19 Dec 2026 (11:59–12:03 IST) at commit a49e1f4** with `make checks`. Each
+**Checks, run on 19 Dec 2026 (16:22–16:26 IST) at commit 0ee9e3f** with `make checks`. Each
 check's full output is in [docs/verification](docs/verification):
 
 | Check | Result |
 |---|---|
-| Python tests (`pytest`) | 321 passed |
+| Python tests (`pytest`) | 353 passed |
 | Web unit tests (`bun test`) | 27 passed |
-| Browser tests (Playwright, Chrome) | 27 passed, 3 skipped (phone-only tests in the desktop run) |
+| Browser tests (Playwright, Chrome) | 29 passed, 3 skipped (phone-only tests in the desktop run) |
 | Accessibility (axe, WCAG 2.1 A/AA, inside the browser tests) | no violations on 6 pages, light and dark |
 | Static build under `/stocksense` | 97 pages, no errors |
 
@@ -264,7 +264,7 @@ local static server, not the live site):
 | Overview | 95 | 100 | 100 | 100 | 100 |
 | Product | 100 | 100 | 100 | 100 | 100 |
 | Simulator | 100 | 100 | 100 | 100 | 100 |
-| Results | 99 | 100 | 100 | 100 | 100 |
+| Results | 97 | 100 | 100 | 100 | 100 |
 | Method | 100 | 100 | 100 | 100 | 100 |
 
 Accessibility, best practices and SEO were the same on mobile and desktop.

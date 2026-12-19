@@ -9,9 +9,9 @@
       "accessibility": 100,
       "best-practices": 100,
       "seo": 100,
-      "lcp_ms": 2403,
+      "lcp_ms": 2402,
       "cls": 0,
-      "tbt_ms": 7
+      "tbt_ms": 5
     },
     {
       "page": "product",
@@ -22,7 +22,7 @@
       "seo": 100,
       "lcp_ms": 1202,
       "cls": 0,
-      "tbt_ms": 27
+      "tbt_ms": 22
     },
     {
       "page": "simulator",
@@ -33,18 +33,18 @@
       "seo": 100,
       "lcp_ms": 902,
       "cls": 0,
-      "tbt_ms": 5
+      "tbt_ms": 4
     },
     {
       "page": "results",
       "formFactor": "mobile",
-      "performance": 99,
+      "performance": 97,
       "accessibility": 100,
       "best-practices": 100,
       "seo": 100,
-      "lcp_ms": 1502,
+      "lcp_ms": 1952,
       "cls": 0,
-      "tbt_ms": 40
+      "tbt_ms": 54
     },
     {
       "page": "method",
@@ -53,9 +53,9 @@
       "accessibility": 100,
       "best-practices": 100,
       "seo": 100,
-      "lcp_ms": 1053,
+      "lcp_ms": 1052,
       "cls": 0,
-      "tbt_ms": 16
+      "tbt_ms": 6
     },
     {
       "page": "overview",
@@ -86,7 +86,7 @@
       "accessibility": 100,
       "best-practices": 100,
       "seo": 100,
-      "lcp_ms": 244,
+      "lcp_ms": 241,
       "cls": 0,
       "tbt_ms": 0
     },
@@ -97,7 +97,7 @@
       "accessibility": 100,
       "best-practices": 100,
       "seo": 100,
-      "lcp_ms": 362,
+      "lcp_ms": 402,
       "cls": 0,
       "tbt_ms": 0
     },
