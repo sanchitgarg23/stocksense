@@ -2,7 +2,8 @@
 
 Every number here comes from a pipeline run: the frozen final test windows 4–6
 (29 Feb to 22 May 2016) in `web/public/data/model_comparison.json` and
-`inventory.json`, and the logged checks in `docs/verification/`. Stock and
+`inventory.json`, the live check in `web/public/data/live_check.json` and
+`make live-context`, and the logged checks in `docs/verification/`. Stock and
 costs are simulated.
 
 ## Resume bullets
@@ -11,9 +12,9 @@ costs are simulated.
   (M5 data). On three held-out 28-day windows, XGBoost cut per-product RMSSE by
   0.040 against the best simple baseline (95% bootstrap interval −0.051 to
   −0.029); WAPE 40.9% against 42.6%.
-- Replayed 84 days of weekly ordering on actual sales: the forecast-driven
-  policy held 15% less stock (10,502 against 12,376 units) at the same 99.4%
-  fill rate, for $1,226 against $1,376 of simulated cost. Reported that the
+- Replayed 84 days of weekly ordering on actual sales: in that one simulated
+  replay the forecast-driven policy held 15% less stock (10,502 against 12,376
+  units) at the same 99.4% fill rate, for $1,226 against $1,376 of simulated cost. Reported that the
   saving is not statistically clear when a lost sale costs 50% of the price.
 - Guarded the evaluation against leakage and hindsight: config-enforced lag
   minimums per forecast horizon, a test that randomises all future sales and
@@ -188,3 +189,26 @@ stockout as missing, or model demand as censored.
   intervals.
 - Retrain on a schedule and monitor forecast error against the frozen
   windows' error ranges, instead of a fixed shift threshold.
+
+### 13. What did the live test show, and what would you change?
+
+The site's forecast from 22 May 2016 was published before the actual sales
+for 23 May to 19 June were released, so it was a real out-of-sample test;
+the weekday-mean-4 baseline was computed afterwards from frozen rules and
+tagged before scoring. XGBoost still beat the baseline (RMSSE 0.696 against
+0.724, per-product difference −0.028, interval −0.047 to −0.009), and its
+80% and 95% ranges held on 78.9% and 95.6% of days. But both forecasts were
+about 10% low, both were less accurate than in the backtest, and under the
+recommended orders 11 products ran out against the baseline's 9 (simulated
+stock), so the backtest's stock saving did not carry over as a clear win.
+The miss has a measurable shape: the 90 products sold 11.6% more than in the
+four weeks before, mostly at TX_1 and WI_1, with no price cuts, while the same
+weeks in 2015 and 2014 were flat and all M5 sales were flat. That is
+evidence the rise was unusual rather than seasonal; its cause (promotions,
+displays, restocking or chance) is a guess, because M5 has no promotion or
+stock data. What I would change next, none of it tested yet: re-forecast
+every week from the latest sales instead of trusting one 28-day forecast, so
+a level shift is caught after a week; track running bias against the frozen
+error ranges and widen the order quantity when it drifts; add promotion or
+display data if it exists; and judge the stock policy on several live
+periods, with a store-level bootstrap, before claiming any saving.

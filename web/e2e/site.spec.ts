@@ -200,6 +200,23 @@ test.describe("readability fixes", () => {
 
 test.describe("live check (Phase 7)", () => {
   const lc = data("live_check.json");
+
+  test("overview headline reports both tests from the data, with their limits", async ({ page }) => {
+    await page.goto("./");
+    const inv = data("inventory.json");
+    const at = (m: string) =>
+      inv.tradeoff.find((r: { model: string; service_level: number; lead_time_days: number }) =>
+        r.model === m && r.service_level === inv.settings.service_level && r.lead_time_days === inv.settings.lead_time_days);
+    const cut = Math.round(100 * Math.abs(at(meta.forecast.model).avg_stock_units / at(meta.forecast.best_baseline).avg_stock_units - 1));
+    await expect(page.getByTestId("test-backtest")).toContainText(`about ${cut}%`);
+    await expect(page.getByTestId("test-backtest")).toContainText("not proven");
+    const so = (m: string) => lc.stockouts.overall.find((r: { model: string }) => r.model === m).products_ran_out;
+    await expect(page.getByTestId("test-live")).toContainText(`${so(meta.forecast.model)} against ${so(meta.forecast.best_baseline)} of ${lc.n_products}`);
+    await expect(page.getByTestId("test-live")).toContainText("Both differences are small");
+    const r = (m: string) => lc.primary.overall.find((x: { model: string }) => x.model === m).rmsse;
+    const contrast = (r(meta.forecast.model) < r(meta.forecast.best_baseline)) === (so(meta.forecast.model) > so(meta.forecast.best_baseline));
+    await expect(page.getByTestId("test-live")).toContainText(contrast ? "), but " : "), and ");
+  });
   const pct = (x: number) => `${(100 * x).toFixed(1)}%`;
 
   test("shows the live result from live_check.json with its provenance and caveats", async ({ page }) => {

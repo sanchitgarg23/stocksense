@@ -63,11 +63,82 @@ Same rules for both models, 90 products, 28 days:
 `web/public/data/live_check.json` holds summary numbers only; its schema
 (`$defs.live_check`) has no field for daily or per-product values.
 
+## Why both forecasts were about 10% low (`make live-context`)
+
+Read-only (`stocksense.evaluation.live_context`); no model, rule or frozen file
+changed. "Change" is total units sold in the four forecast weeks against the 28
+days just before, in the same products. Earlier years use the same
+weekday-aligned weeks 52 and 104 weeks back. All 90 products had observed
+sales on every day of both periods in all three years.
+
+**The 90 forecast products:**
+
+| Category | 2016 (23 May-19 Jun vs 25 Apr-22 May) | 2015 (same weeks) | 2014 (same weeks) |
+|---|---:|---:|---:|
+| FOODS | +13.1% | −1.1% | −2.2% |
+| HOBBIES | +5.7% | −2.7% | +4.6% |
+| HOUSEHOLD | +11.3% | +2.4% | −15.3% |
+| All | **+11.6%** | −0.6% | −3.0% |
+
+**All 30,490 M5 series (10 stores), for comparison:**
+
+| Category | 2016 | 2015 | 2014 |
+|---|---:|---:|---:|
+| FOODS | −0.6% | +6.5% | +4.4% |
+| HOBBIES | −0.5% | −0.5% | +3.8% |
+| HOUSEHOLD | +1.2% | +4.2% | +4.0% |
+| All | −0.2% | +5.2% | +4.3% |
+
+**What the forecasts assumed** (forecast total against the 2016 prior 28 days,
+same products): XGBoost +0.2% (FOODS −0.5%, HOBBIES −4.5%, HOUSEHOLD +7.3%);
+weekday-mean-4 0.0% in every category, by construction.
+
+**2016 detail for the 90 products:**
+
+| Category | Products that rose | Median change | Zero-sale days, prior → forecast weeks | Shelf-price change (mean) | Prices down / up |
+|---|---:|---:|---:|---:|---:|
+| FOODS | 23 of 30 | +17.1% | 61 → 55 | +0.1% | 0 / 2 |
+| HOBBIES | 19 of 30 | +5.8% | 183 → 188 | +0.0% | 0 / 0 |
+| HOUSEHOLD | 19 of 30 | +11.9% | 113 → 99 | +0.0% | 0 / 0 |
+| All | 61 of 90 | +15.2% | 357 → 342 | +0.0% | 0 / 2 |
+
+| Store | The 30 forecast products | All 3,049 series in the store |
+|---|---:|---:|
+| CA_1 | +3.9% | −0.0% |
+| TX_1 | +16.5% | +3.1% |
+| WI_1 | +15.4% | −1.0% |
+
+**Evidence** (measured above):
+
+- Sales of the 90 products rose 11.6% from the four weeks before the forecast
+  to the forecast weeks, while both forecasts stayed at the earlier level
+  (+0.2% and 0.0%). That gap is the bias: forecast 30,269 units against 33,727
+  sold is −10.3%.
+- It was not a regular seasonal rise. In the same weeks of 2015 and 2014 these
+  products did not rise (−0.6%, −3.0%), so a yearly pattern in the training
+  data could not have shown it.
+- It was not store-wide or M5-wide. All M5 sales were flat in 2016 (−0.2%;
+  they rose 4–5% in the same weeks of 2014 and 2015), and all series in
+  TX_1 and in WI_1 moved +3.1% and −1.0%.
+- It was broad within the 90: 61 rose, median +15.2%, concentrated in TX_1
+  and WI_1 (+16.5%, +15.4%) and in FOODS and HOUSEHOLD.
+- Shelf prices did not explain it: no product's average price fell between
+  the two periods (2 rose slightly).
+- Zero-sale days barely changed (357 → 342), so there is no sign in the data
+  that empty shelves held the earlier weeks down. Zero-sale days are a weak
+  proxy for stockouts; M5 has no stock records.
+
+**Guess** (not tested; M5 has no promotion, display or stock data): something
+specific to these best sellers at TX_1 and WI_1, such as promotions,
+in-store displays or restocking, lifted their sales in those weeks. It could
+also be chance. A guess like this cannot be checked with M5 alone.
+
 ## Weaknesses
 
 - One 28-day period from one origin; it cannot separate model skill from what
   happened in those four weeks.
-- Both models under-forecast by about 10%; the cause has not been investigated.
+- Both models under-forecast by about 10%. The data shows when and where (an unusual rise in these
+  products at TX_1 and WI_1, not seasonal, not price-driven), but not why.
 - The baseline was computed after the actuals were downloaded. The freeze
   (actuals file absent, hash, tag pushed before scoring) limits but cannot
   fully prove the absence of influence.

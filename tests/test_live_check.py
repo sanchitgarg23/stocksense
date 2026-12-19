@@ -138,3 +138,39 @@ def test_committed_web_file_matches_schema() -> None:
     doc = json.loads((SCHEMA.parent / "live_check.json").read_text())
     live_check.validate_web(doc, SCHEMA)
     assert doc["n_products"] == 90 and doc["period"] == {"origin": "2016-05-22", "start": "2016-05-23", "end": "2016-06-19", "days": 28}
+
+
+def test_context_periods_are_weekday_aligned_and_adjacent() -> None:
+    from stocksense.evaluation.live_context import periods
+
+    start = pd.Timestamp("2016-05-23")
+    for lag in (0, 52, 104):
+        prior, window = periods(start, 28, lag)
+        assert len(prior) == len(window) == 28
+        assert prior[-1] + pd.Timedelta(days=1) == window[0]
+        assert window[0].dayofweek == start.dayofweek
+    assert periods(start, 28, 52)[1][0] == pd.Timestamp("2015-05-25")
+    assert periods(start, 28, 104)[1][0] == pd.Timestamp("2014-05-26")
+
+
+def test_context_lift_and_complete_products_by_hand() -> None:
+    from stocksense.evaluation.live_context import complete_products, lift_rows
+
+    prior, window = pd.date_range("2016-01-01", periods=2), pd.date_range("2016-01-03", periods=2)
+    daily = pd.DataFrame({"FOODS": [1.0, 1.0, 2.0, 2.0], "HOBBIES": [3.0, 1.0, 1.0, 1.0]}, index=prior.append(window))
+    rows = {r["cat_id"]: r for r in lift_rows(daily, prior, window)}
+    assert rows["FOODS"]["change"] == pytest.approx(1.0) and rows["HOBBIES"]["change"] == pytest.approx(-0.5)
+    assert rows["all"]["prior_units"] == 6 and rows["all"]["window_units"] == 6 and rows["all"]["change"] == pytest.approx(0.0)
+    with pytest.raises(LiveCheckError):
+        lift_rows(daily, prior, pd.date_range("2016-02-01", periods=2))
+    units = pd.DataFrame([[1.0, 2.0, 0.0, 1.0], [np.nan, 1.0, 1.0, 1.0]], index=["A", "B"], columns=prior.append(window))
+    assert complete_products(units, prior.append(window)) == ["A"]
+    assert complete_products(units, window) == ["A", "B"]
+
+
+def test_context_config_rejects_bad_lags(tmp_path: Path) -> None:
+    from stocksense.config import ConfigError
+
+    for bad in ([0], [52, 52], []):
+        with pytest.raises(ConfigError):
+            synthetic_config(tmp_path, **{"live_check.context_lag_weeks": bad})

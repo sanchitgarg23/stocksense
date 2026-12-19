@@ -4,6 +4,7 @@ import { IntervalPlot } from "@/components/IntervalPlot";
 import { LiveCheckSection } from "@/components/LiveCheck";
 import { CostChart, TradeoffChart } from "@/components/ResultsCharts";
 import { getInventory, getLiveCheck, getMetadata, getModelComparison } from "@/lib/data";
+import { buildHeadline } from "@/lib/headline";
 import { fmtDateShort, fmtInt, fmtNum, fmtPct, fmtSigned, fmtSignedPct, fmtUsd } from "@/lib/format";
 import { modelLabel } from "@/lib/models";
 import { daysBetween } from "@/lib/reorder";
@@ -19,6 +20,8 @@ export default function ResultsPage() {
   const inv = getInventory();
   const mc = getModelComparison();
   const lc = getLiveCheck();
+  const hl = buildHeadline(meta, inv, lc).live;
+  const lowerErr = (hl.rmsseSelected ?? 9) < (hl.rmsseBaseline ?? 9);
   const sel = mc.selected_model;
   const base = mc.best_baseline;
   const sl = inv.settings.service_level;
@@ -59,9 +62,18 @@ export default function ResultsPage() {
 
       <section aria-labelledby="lead-h" className="mt-8">
         <h2 id="lead-h" className="max-w-[52rem] text-lg font-semibold" data-testid="results-lead">
-          {modelLabel(sel)}&apos;s orders kept {fmtPct(Math.abs(stockCut), 0)} {stockCut < 0 ? "less" : "more"} stock than{" "}
+          In this simulated replay, {modelLabel(sel)}&apos;s orders kept {fmtPct(Math.abs(stockCut), 0)} {stockCut < 0 ? "less" : "more"} stock than{" "}
           {modelLabel(base)}&apos;s{fillSame ? ", at the same fill rate." : ` (fill rate ${fmtPct(a.fill_rate, 1)} against ${fmtPct(b.fill_rate, 1)}).`}
         </h2>
+        <p className="mt-2 max-w-[52rem] text-base text-ink-2" data-testid="results-lead-limit">
+          This is one simulated replay, so the stock saving is not proven. In the{" "}
+          <a href="#live-h" className="link">
+            live check
+          </a>{" "}
+          on later actual sales, {modelLabel(sel)} had the {lowerErr ? "lower" : "higher"} forecast error, but{" "}
+          {hl.ranOutSelected > hl.ranOutBaseline ? "more" : "fewer"} products ran out under its orders ({hl.ranOutSelected} against{" "}
+          {hl.ranOutBaseline} of {hl.nProducts}, simulated stock); both differences were small.
+        </p>
         <dl className="mt-6 grid max-w-[52rem] grid-cols-1 border-y border-rule sm:grid-cols-3">
           {[
             ["Average stock on hand (simulated)", `${fmtInt(a.avg_stock_units)} units`, `${fmtInt(b.avg_stock_units)} units`],

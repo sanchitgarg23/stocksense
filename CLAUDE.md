@@ -147,6 +147,7 @@ docs/lighthouse.json        last measured Lighthouse scores
 - `make export` — refit the selected model on all data, write web/public/data/*.json
 - `make live-baseline` — weekday-mean-4 for 23 May-19 Jun 2016 from frozen rules (frozen and tagged phase7-baseline-frozen; never rerun to change it)
 - `make live-check` — score the published XGBoost and the tagged baseline against the actuals; summary numbers only
+- `make live-context` — read-only: sales in the forecast weeks vs the 4 weeks before (2016, 2015, 2014), by category and store
 - `make test-web` — browser formula tests (bun)
 - `make web` — build the static site into web/out for `WEB_BASE_PATH` (default /stocksense)
 - `make web-test` — build, then bun unit tests and Playwright browser + axe tests

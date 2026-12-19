@@ -346,6 +346,7 @@ class LiveCheckConfig:
     frozen_tag: str
     secondary_exclude_dates: tuple[str, ...]
     web_file: str
+    context_lag_weeks: tuple[int, ...]
     outputs: dict[str, str]
 
 
@@ -977,7 +978,7 @@ def parse_config(raw: dict[str, Any], root: Path | None = None) -> Config:
 
 def _parse_live_check(raw: dict[str, Any], root: Path | None) -> LiveCheckConfig:
     where = "live_check"
-    _exact_keys(raw, ("baseline_file", "baseline_sha256", "frozen_tag", "secondary_exclude_dates", "web_file", "outputs"), where)
+    _exact_keys(raw, ("baseline_file", "baseline_sha256", "frozen_tag", "secondary_exclude_dates", "web_file", "context_lag_weeks", "outputs"), where)
     sha = raw["baseline_sha256"]
     if sha is not None and (not isinstance(sha, str) or len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha)):
         raise ConfigError(f"'{where}.baseline_sha256' must be null or 64 lowercase hex characters, got {sha!r}")
@@ -996,13 +997,17 @@ def _parse_live_check(raw: dict[str, Any], root: Path | None) -> LiveCheckConfig
     if not isinstance(web_file, str) or not web_file.endswith(".json") or "/" in web_file:
         raise ConfigError(f"'{where}.web_file' must be a plain .json file name, got {web_file!r}")
     outputs = _mapping(raw["outputs"], f"{where}.outputs")
-    _exact_keys(outputs, ("metrics", "report"), f"{where}.outputs")
+    _exact_keys(outputs, ("metrics", "report", "context"), f"{where}.outputs")
+    lags = _int_tuple(raw["context_lag_weeks"], f"{where}.context_lag_weeks")
+    if not lags or any(x <= 0 for x in lags) or len(set(lags)) != len(lags):
+        raise ConfigError(f"'{where}.context_lag_weeks' must be distinct positive whole weeks, got {list(lags)}")
     return LiveCheckConfig(
         baseline_file=_resolve(raw["baseline_file"], root, f"{where}.baseline_file"),
         baseline_sha256=sha,
         frozen_tag=tag,
         secondary_exclude_dates=dates,
         web_file=web_file,
+        context_lag_weeks=lags,
         outputs={k: str(v) for k, v in outputs.items()},
     )
 

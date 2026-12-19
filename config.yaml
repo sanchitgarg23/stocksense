@@ -325,6 +325,11 @@ live_check:
   # in the M5 calendar, the last forecast day.
   secondary_exclude_dates: ["2016-06-19"]
   web_file: live_check.json        # in export.dir: summary numbers only, no daily actual sales
+  # Read-only context check (`make live-context`): total sales in the forecast
+  # weeks against the 4 weeks before, this year and the same weekday-aligned
+  # weeks these many weeks earlier (52 = 2015, 104 = 2014). Changes no model.
+  context_lag_weeks: [52, 104]
   outputs:                         # written to reports_dir
     metrics: live_check_metrics.json
     report: live_check_report.md
+    context: live_context_report.md

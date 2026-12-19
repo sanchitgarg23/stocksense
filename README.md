@@ -14,6 +14,16 @@ Stock, orders and costs are simulated, because M5 has no inventory records.
 This is a non-commercial, educational project. The M5 data is not included in
 this repository.
 
+**Two tests against the weekday-mean-4 baseline, with mixed results:**
+
+- **Backtest** (29 Feb to 22 May 2016, simulated stock): XGBoost's orders kept
+  about 15% less stock than the baseline's, at the same 99.4% fill rate. This
+  comes from one simulated replay and is not proven.
+- **Live check** (23 May to 19 Jun 2016, actual sales released after the
+  forecast was published, simulated stock): XGBoost had lower forecast error
+  than the baseline (RMSSE 0.696 against 0.724), but more products ran out
+  under its orders (11 against 9 of 90). Both differences are small.
+
 [![The Overview: 15 of 90 products need attention, ranked by urgency](docs/overview-still.jpg)](docs/flow.gif)
 
 *Click the image for a 30-second walkthrough (GIF, 3.9 MB): the ranked
@@ -56,8 +66,9 @@ level, unmet demand lost):
 | **XGBoost** (selected) | **10,502** | **99.4%** | **60** | **$1,226** |
 | Weekday-mean-4 (best baseline) | 12,376 | 99.4% | 67 | $1,376 |
 
-XGBoost's orders held **15% less stock at the same fill rate.** Costs are
-simulated: holding stock costs 25% of its price per year, and a lost sale costs
+In this simulated replay, XGBoost's orders held **15% less stock at the same
+fill rate.** That is one replay, not a proven saving, and the live check below
+went the other way on stockouts. Costs are simulated: holding stock costs 25% of its price per year, and a lost sale costs
 30% of its price.
 
 Three results limit that headline:
@@ -125,8 +136,13 @@ scored once with `make live-check`, and nothing was changed afterwards:
 | Weekday-mean-4 | Live, without 19 Jun (secondary check) | 42.0% | 0.721 | −10.3% | 82.2% | 96.5% |
 
 - **Both models forecast about 10% too little** in total, where the backtest
-  was within 1%, and both had a worse RMSSE than in the backtest. Why sales
-  ran above the forecasts has not been investigated.
+  was within 1%, and both had a worse RMSSE than in the backtest. The 90
+  products sold 11.6% more than in the four weeks before, while both forecasts
+  stayed at that earlier level. Evidence (`make live-context`): the same weeks
+  of 2015 and 2014 showed no such rise (−0.6%, −3.0%), all M5 sales were flat
+  (−0.2%), shelf prices did not fall, and the rise was concentrated in TX_1
+  and WI_1. The cause is a guess (promotions, displays or restocking, or
+  chance); M5 cannot show it. Details: [docs/live_check.md](docs/live_check.md).
 - **XGBoost was still more accurate than the baseline.** Per product, its RMSSE
   averaged 0.028 below the baseline's (95% bootstrap interval −0.047 to
   −0.009, over 90 products), a smaller gap than in the backtest (−0.040). The
@@ -232,6 +248,7 @@ make inventory    # windows 4-6 coverage, shift warning, stock simulation
 make export       # refit on all data, write web/public/data/*.json
 make live-baseline  # weekday-mean-4 for 23 May-19 Jun from frozen rules (already frozen and tagged)
 make live-check   # score both forecasts against the actuals; summary numbers only
+make live-context # read-only: sales in the forecast weeks vs the 4 weeks before, 2014-2016
 ```
 
 `compare`, `inventory` and `export` refuse to run if a frozen file differs

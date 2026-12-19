@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Button, Field, Select, TextInput } from "@/components/Controls";
 import { Runway, RunwayLegend } from "@/components/Runway";
 import { StatusGlyph, StatusMark } from "@/components/StatusMark";
@@ -31,7 +31,7 @@ export function productHref(id: string, lt: string, sl: string, meta: Metadata):
   return `/product/${id}/${q ? `?${q}` : ""}`;
 }
 
-export function OverviewClient({ meta, overview }: { meta: Metadata; overview: Overview }) {
+export function OverviewClient({ meta, overview, tests }: { meta: Metadata; overview: Overview; tests?: ReactNode }) {
   const defaults = {
     q: "",
     store: "",
@@ -107,6 +107,7 @@ export function OverviewClient({ meta, overview }: { meta: Metadata; overview: O
           {counts.order} more need a routine order and {counts.healthy} need none. Orders assume a {lt}-day lead time and a{" "}
           {fmtPct(sl, 0)} service level, placed at the start of {fmtDate(addDays(origin, 1))}.
         </p>
+        {tests}
       </section>
 
       <section aria-label="Filter by status" className="mt-8 border-y border-rule">
