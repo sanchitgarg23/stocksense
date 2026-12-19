@@ -24,7 +24,7 @@ a session ending. Models, frozen rules and past results are not changed.
 
 ## Left
 
-- [ ] Simulator page
+- [x] Simulator page (inputs in the URL, loading/error/missing states, calculation table, reset)
 - [ ] Results page
 - [ ] Method page
 - [ ] Screenshots: every page at 375, 768, 1440 px, light and dark
