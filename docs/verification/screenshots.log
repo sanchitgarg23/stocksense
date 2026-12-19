@@ -1,0 +1,42 @@
+# command: bash -c cd web && node scripts/screenshots.mjs ../docs/screenshots http://localhost:4173/stocksense
+# commit:  b0047cd
+# started: 2026-12-19 11:47:21 IST
+
+../docs/screenshots/overview-375-light.jpg
+../docs/screenshots/product-375-light.jpg
+../docs/screenshots/simulator-375-light.jpg
+../docs/screenshots/results-375-light.jpg
+../docs/screenshots/method-375-light.jpg
+../docs/screenshots/not-found-375-light.jpg
+../docs/screenshots/overview-768-light.jpg
+../docs/screenshots/product-768-light.jpg
+../docs/screenshots/simulator-768-light.jpg
+../docs/screenshots/results-768-light.jpg
+../docs/screenshots/method-768-light.jpg
+../docs/screenshots/not-found-768-light.jpg
+../docs/screenshots/overview-1440-light.jpg
+../docs/screenshots/product-1440-light.jpg
+../docs/screenshots/simulator-1440-light.jpg
+../docs/screenshots/results-1440-light.jpg
+../docs/screenshots/method-1440-light.jpg
+../docs/screenshots/not-found-1440-light.jpg
+../docs/screenshots/overview-375-dark.jpg
+../docs/screenshots/product-375-dark.jpg
+../docs/screenshots/simulator-375-dark.jpg
+../docs/screenshots/results-375-dark.jpg
+../docs/screenshots/method-375-dark.jpg
+../docs/screenshots/not-found-375-dark.jpg
+../docs/screenshots/overview-768-dark.jpg
+../docs/screenshots/product-768-dark.jpg
+../docs/screenshots/simulator-768-dark.jpg
+../docs/screenshots/results-768-dark.jpg
+../docs/screenshots/method-768-dark.jpg
+../docs/screenshots/not-found-768-dark.jpg
+../docs/screenshots/overview-1440-dark.jpg
+../docs/screenshots/product-1440-dark.jpg
+../docs/screenshots/simulator-1440-dark.jpg
+../docs/screenshots/results-1440-dark.jpg
+../docs/screenshots/method-1440-dark.jpg
+../docs/screenshots/not-found-1440-dark.jpg
+
+# finished: 2026-12-19 11:47:47 IST, exit code 0

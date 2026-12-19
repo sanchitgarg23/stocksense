@@ -11,18 +11,18 @@
       "seo": 100,
       "lcp_ms": 2402,
       "cls": 0,
-      "tbt_ms": 13
+      "tbt_ms": 1
     },
     {
       "page": "product",
       "formFactor": "mobile",
-      "performance": 100,
+      "performance": 99,
       "accessibility": 100,
       "best-practices": 100,
       "seo": 100,
-      "lcp_ms": 1052,
+      "lcp_ms": 1054,
       "cls": 0,
-      "tbt_ms": 38
+      "tbt_ms": 35
     },
     {
       "page": "simulator",
@@ -31,20 +31,20 @@
       "accessibility": 100,
       "best-practices": 100,
       "seo": 100,
-      "lcp_ms": 901,
+      "lcp_ms": 902,
       "cls": 0,
-      "tbt_ms": 6
+      "tbt_ms": 5
     },
     {
       "page": "results",
       "formFactor": "mobile",
-      "performance": 100,
+      "performance": 99,
       "accessibility": 100,
       "best-practices": 100,
       "seo": 100,
-      "lcp_ms": 1352,
+      "lcp_ms": 1353,
       "cls": 0,
-      "tbt_ms": 40
+      "tbt_ms": 49
     },
     {
       "page": "method",
@@ -55,7 +55,7 @@
       "seo": 100,
       "lcp_ms": 1051,
       "cls": 0,
-      "tbt_ms": 6
+      "tbt_ms": 4
     },
     {
       "page": "overview",
@@ -64,7 +64,7 @@
       "accessibility": 100,
       "best-practices": 100,
       "seo": 100,
-      "lcp_ms": 481,
+      "lcp_ms": 482,
       "cls": 0,
       "tbt_ms": 0
     },
@@ -75,7 +75,7 @@
       "accessibility": 100,
       "best-practices": 100,
       "seo": 100,
-      "lcp_ms": 281,
+      "lcp_ms": 283,
       "cls": 0,
       "tbt_ms": 0
     },
@@ -86,7 +86,7 @@
       "accessibility": 100,
       "best-practices": 100,
       "seo": 100,
-      "lcp_ms": 241,
+      "lcp_ms": 242,
       "cls": 0,
       "tbt_ms": 0
     },
@@ -108,7 +108,7 @@
       "accessibility": 100,
       "best-practices": 100,
       "seo": 100,
-      "lcp_ms": 281,
+      "lcp_ms": 282,
       "cls": 0,
       "tbt_ms": 0
     }

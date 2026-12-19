@@ -1,0 +1,39 @@
+# command: bash -c cd web && WEB_BASE_PATH=/stocksense npx playwright test
+# commit:  b0047cd
+# started: 2026-12-19 11:46:15 IST
+
+
+Running 27 tests using 5 workers
+
+  ✓   5 [desktop] › e2e/site.spec.ts:24:3 › overview › summary counts only Critical and At risk as needing attention (1.1s)
+  ✓   1 [desktop] › e2e/site.spec.ts:75:3 › shared URLs › overview filters and sort come from the URL (1.2s)
+  ✓   4 [desktop] › e2e/site.spec.ts:53:3 › overview › status is recalculated in the browser when the lead time changes (1.3s)
+  ✓   3 [desktop] › e2e/site.spec.ts:63:3 › overview › opening a product shows the same order as the list (1.4s)
+  ✓   6 [desktop] › e2e/site.spec.ts:84:3 › shared URLs › simulator inputs come from the URL (458ms)
+  ✓   2 [desktop] › e2e/site.spec.ts:34:3 › overview › status filter, search and empty state (1.8s)
+  ✓   7 [desktop] › e2e/site.spec.ts:94:3 › shared URLs › unknown pages and products show the not-found page (534ms)
+  -  10 [desktop] › e2e/site.spec.ts:144:3 › mobile @mobile › menu opens, navigates and closes @mobile
+  -  11 [desktop] › e2e/site.spec.ts:159:3 › mobile @mobile › filters fold away on phones @mobile
+  ✓   8 [desktop] › e2e/site.spec.ts:103:3 › simulator › changing inputs updates the order instantly; reset restores (730ms)
+  ✓   9 [desktop] › e2e/site.spec.ts:129:3 › theme › switching theme applies and persists (731ms)
+  ✓  12 [desktop] › e2e/site.spec.ts:171:3 › keyboard and accessibility › skip link is the first stop and reaches the content (566ms)
+  ✓  15 [desktop] › e2e/site.spec.ts:183:7 › keyboard and accessibility › axe: no WCAG A/AA violations on ./simulator/ (light) (1.6s)
+  ✓  14 [desktop] › e2e/site.spec.ts:183:7 › keyboard and accessibility › axe: no WCAG A/AA violations on ./product/FOODS_1_085_WI_1/ (light) (1.7s)
+  ✓  17 [desktop] › e2e/site.spec.ts:183:7 › keyboard and accessibility › axe: no WCAG A/AA violations on ./method/ (light) (1.7s)
+  ✓  16 [desktop] › e2e/site.spec.ts:183:7 › keyboard and accessibility › axe: no WCAG A/AA violations on ./results/ (light) (2.0s)
+  ✓  13 [desktop] › e2e/site.spec.ts:183:7 › keyboard and accessibility › axe: no WCAG A/AA violations on ./ (light) (2.6s)
+  ✓  18 [desktop] › e2e/site.spec.ts:183:7 › keyboard and accessibility › axe: no WCAG A/AA violations on ./no-such-page/ (light) (1.3s)
+  ✓  21 [desktop] › e2e/site.spec.ts:183:7 › keyboard and accessibility › axe: no WCAG A/AA violations on ./simulator/ (dark) (1.3s)
+  ✓  20 [desktop] › e2e/site.spec.ts:183:7 › keyboard and accessibility › axe: no WCAG A/AA violations on ./product/FOODS_1_085_WI_1/ (dark) (1.5s)
+  ✓  22 [desktop] › e2e/site.spec.ts:183:7 › keyboard and accessibility › axe: no WCAG A/AA violations on ./results/ (dark) (1.4s)
+  ✓  19 [desktop] › e2e/site.spec.ts:183:7 › keyboard and accessibility › axe: no WCAG A/AA violations on ./ (dark) (2.2s)
+  ✓  23 [desktop] › e2e/site.spec.ts:183:7 › keyboard and accessibility › axe: no WCAG A/AA violations on ./method/ (dark) (1.3s)
+  ✓  24 [desktop] › e2e/site.spec.ts:183:7 › keyboard and accessibility › axe: no WCAG A/AA violations on ./no-such-page/ (dark) (1.0s)
+  ✓  26 [mobile] › e2e/site.spec.ts:159:3 › mobile @mobile › filters fold away on phones @mobile (477ms)
+  ✓  25 [desktop] › e2e/site.spec.ts:194:3 › keyboard and accessibility › static build under the sub-path loads with no failed requests (2.1s)
+  ✓  27 [mobile] › e2e/site.spec.ts:144:3 › mobile @mobile › menu opens, navigates and closes @mobile (621ms)
+
+  2 skipped
+  25 passed (13.3s)
+
+# finished: 2026-12-19 11:46:29 IST, exit code 0

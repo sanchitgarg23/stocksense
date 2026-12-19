@@ -156,11 +156,29 @@ make export       # refit on all data, write web/public/data/*.json
 `compare`, `inventory` and `export` refuse to run if a frozen file differs
 from its tagged version. `make help` lists every target.
 
-**Checks at the last run:** 321 Python tests and 21 web unit tests pass, along
-with 25 browser tests, which include axe (WCAG 2.1 A/AA) on six pages in light
-and dark mode with no violations. Lighthouse scores 95–100 for performance and
-100 for accessibility on every page, mobile and desktop
-([docs/lighthouse.json](docs/lighthouse.json), measured on a local server).
+**Checks, run on 19 Dec 2026 at commit b0047cd** with `make checks`. Each
+check's full output is in [docs/verification](docs/verification):
+
+| Check | Result |
+|---|---|
+| Python tests (`pytest`) | 321 passed |
+| Web unit tests (`bun test`) | 27 passed |
+| Browser tests (Playwright, Chrome) | 25 passed, 2 skipped (phone-only tests in the desktop run) |
+| Accessibility (axe, WCAG 2.1 A/AA, inside the browser tests) | no violations on 6 pages, light and dark |
+| Static build under `/stocksense` | 97 pages, no errors |
+
+Lighthouse 13.9 ([docs/lighthouse.json](docs/lighthouse.json), measured on a
+local static server, not the live site):
+
+| Page | Performance, mobile | Performance, desktop | Accessibility | Best practices | SEO |
+|---|---:|---:|---:|---:|---:|
+| Overview | 95 | 100 | 100 | 100 | 100 |
+| Product | 99 | 100 | 100 | 100 | 100 |
+| Simulator | 100 | 100 | 100 | 100 | 100 |
+| Results | 99 | 100 | 100 | 100 | 100 |
+| Method | 100 | 100 | 100 | 100 | 100 |
+
+Accessibility, best practices and SEO were the same on mobile and desktop.
 
 ## Layout
 

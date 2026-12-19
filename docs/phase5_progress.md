@@ -91,5 +91,5 @@ Remote `origin`: https://github.com/sanchitgarg23/stock (HTTPS).
       `chartLayout.test.ts` uses an input proven to spin the old loop
       (pixel y = 59.29071365638183), plus the exported trade-off data at
       desktop and phone sizes.
-- [ ] Rerun every check with saved logs (`docs/verification/`).
-- [ ] README test and Lighthouse figures from those logs, with the date.
+- [x] Reran every check with saved logs (`make checks`, `docs/verification/`), 19 Dec 2026 11:44-11:47 IST at b0047cd: all passed.
+- [x] README test and Lighthouse figures now come from those logs, with the date and commit.

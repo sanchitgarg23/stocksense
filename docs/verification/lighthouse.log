@@ -1,0 +1,17 @@
+# command: bash -c cd web && node scripts/lighthouse.mjs http://localhost:4173/stocksense ../docs/lighthouse.json
+# commit:  b0047cd
+# started: 2026-12-19 11:46:29 IST
+
+{"page":"overview","formFactor":"mobile","performance":95,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":2402,"cls":0,"tbt_ms":1}
+{"page":"product","formFactor":"mobile","performance":99,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":1054,"cls":0,"tbt_ms":35}
+{"page":"simulator","formFactor":"mobile","performance":100,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":902,"cls":0,"tbt_ms":5}
+{"page":"results","formFactor":"mobile","performance":99,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":1353,"cls":0,"tbt_ms":49}
+{"page":"method","formFactor":"mobile","performance":100,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":1051,"cls":0,"tbt_ms":4}
+{"page":"overview","formFactor":"desktop","performance":100,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":482,"cls":0,"tbt_ms":0}
+{"page":"product","formFactor":"desktop","performance":100,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":283,"cls":0,"tbt_ms":0}
+{"page":"simulator","formFactor":"desktop","performance":100,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":242,"cls":0,"tbt_ms":0}
+{"page":"results","formFactor":"desktop","performance":100,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":321,"cls":0,"tbt_ms":0}
+{"page":"method","formFactor":"desktop","performance":100,"accessibility":100,"best-practices":100,"seo":100,"lcp_ms":282,"cls":0,"tbt_ms":0}
+All pages 90+ for performance and accessibility.
+
+# finished: 2026-12-19 11:47:21 IST, exit code 0
