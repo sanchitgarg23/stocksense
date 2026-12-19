@@ -6,7 +6,7 @@
 //   tick ▼       an order placed now arrives here (start of day lead time + 1)
 // If the bar ends before the tick, stock runs out before the delivery.
 import { addDays } from "@/lib/reorder";
-import { fmtDay } from "@/lib/format";
+import { fmtDay, plural } from "@/lib/format";
 import type { Status } from "@/lib/types";
 
 const FILL: Record<Status, string> = {
@@ -88,7 +88,7 @@ export function Runway({ days, daysBound, leadTime, status, horizon, arrivals = 
   const ticks = [0, 7, 14, 21, 28].filter((d) => d <= horizon);
   return (
     <figure className={className}>
-      <svg className="block h-[92px] w-full overflow-visible" aria-hidden="true" data-testid="runway-detail">
+      <svg className="block h-[96px] w-full overflow-visible" aria-hidden="true" data-testid="runway-detail">
         <rect x="0" y="34" width="100%" height="18" fill="var(--track)" />
         <rect className="motion-explain" x="0" y="34" width={pct(solid, horizon)} height="18" fill={FILL[status]} />
         {days > solid && (
@@ -122,23 +122,16 @@ export function Runway({ days, daysBound, leadTime, status, horizon, arrivals = 
               fontSize="12.5"
               fill="var(--ink-2)"
             >
-              {d === 0 ? `Start of ${fmtDay(addDays(origin, 1))}` : `${d} d · ${fmtDay(addDays(origin, d))}`}
+              <tspan x={pct(d, horizon)}>{d === 0 ? "Start" : `Day ${d}`}</tspan>
+              <tspan x={pct(d, horizon)} dy="16">
+                {fmtDay(addDays(origin, d === 0 ? 1 : d))}
+              </tspan>
             </text>
           </g>
         ))}
         {arrivals.map((a) => (
           <g key={`${a.day}-${a.quantity}`}>
-            <line x1={pct(a.day - 1, horizon)} x2={pct(a.day - 1, horizon)} y1="52" y2="86" stroke="var(--ink-2)" strokeDasharray="2 2" />
-            <text
-              x={pct(a.day - 1, horizon)}
-              y="88"
-              dx="4"
-              fontSize="12.5"
-              fill="var(--ink-2)"
-              dominantBaseline="middle"
-            >
-              +{a.quantity} on order arrives {fmtDay(addDays(origin, a.day))}
-            </text>
+            <line x1={pct(a.day - 1, horizon)} x2={pct(a.day - 1, horizon)} y1="28" y2="58" stroke="var(--ink-2)" strokeWidth="1.5" strokeDasharray="3 2" />
           </g>
         ))}
         <g className="motion-explain" style={{ transform: `translateX(${pct(delivery, horizon)})` }}>
@@ -157,6 +150,18 @@ export function Runway({ days, daysBound, leadTime, status, horizon, arrivals = 
           Order placed now arrives {fmtDay(addDays(origin, leadTime + 1))}
         </text>
       </svg>
+      {arrivals.length > 0 && (
+        <figcaption className="mt-1 flex flex-wrap gap-x-4 text-xs text-ink-2">
+          {arrivals.map((a) => (
+            <span key={`${a.day}-${a.quantity}`} className="inline-flex items-center gap-1.5">
+              <svg width="4" height="12" aria-hidden="true">
+                <line x1="2" x2="2" y1="0" y2="12" stroke="var(--ink-2)" strokeWidth="1.5" strokeDasharray="3 2" />
+              </svg>
+              {plural(a.quantity, "unit")} on order (simulated) {a.quantity === 1 ? "arrives" : "arrive"} at the start of {fmtDay(addDays(origin, a.day))}
+            </span>
+          ))}
+        </figcaption>
+      )}
     </figure>
   );
 }

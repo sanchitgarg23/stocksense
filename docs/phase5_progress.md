@@ -27,8 +27,31 @@ a session ending. Models, frozen rules and past results are not changed.
 - [x] Simulator page (inputs in the URL, loading/error/missing states, calculation table, reset)
 - [x] Results page (stock and fill rate first; three equal caveats; trade-off, lead time, accuracy, coverage, cost sensitivity)
 - [x] Method page (data, backtest timeline, freezes, order and status rules, assumptions, limitations, shift-warning experiment)
-- [ ] Screenshots: every page at 375, 768, 1440 px, light and dark
-- [ ] Design review round 1 (10 worst problems, incl. overlapping runway header)
+- [x] Screenshots: every page at 375, 768, 1440 px, light and dark (`web/scripts/screenshots.mjs`); no sideways scroll at any width
+- [x] Design review round 1. The 10 worst problems, by user impact, all fixed:
+      1. Overview: the runway header text overlapped its 0/7/14/21/28 scale.
+      2. Overview on phones: seven filters filled the first screen, so the
+         first product was below the fold. Now only search shows, with a
+         "Filters" button.
+      3. Overview on phones: rows had no runway scale; the scale now heads
+         the list at every width.
+      4. Overview on phones: "Stock 12 + 6" was cryptic; now "On hand 12, on
+         order 6".
+      5. Product and Simulator: runway date labels collided on phones; now
+         two short lines ("Day 7" / "29 May") and the on-order note is a
+         caption below.
+      6. Forecast chart: "Data ends" collided with event numbers, and events a
+         day apart overlapped; events close together now share a label, and
+         phones get fortnightly date ticks.
+      7. Results on phones: the trade-off chart was squeezed and its axis
+         title clipped; narrower margins, a taller plot, shorter title, label
+         leader lines.
+      8. Results: the lead-time table had 7 columns and scrolled sideways on
+         phones; split into a cost table and a fill-rate table.
+      9. Product accuracy sentence reported only WAPE, where XGBoost looked
+         worse, while RMSSE disagreed; it now says so when the two disagree.
+      10. Method timeline on phones: end dates overlapped and the forecast
+          label overflowed its bar.
 - [ ] Design review round 2
 - [ ] Browser tests (filtering, product, simulator, shared URLs, theme, mobile nav)
 - [ ] Accessibility checks (axe) and Lighthouse scores

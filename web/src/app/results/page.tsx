@@ -41,6 +41,9 @@ export default function ResultsPage() {
     inv.lost_sale_cost_sensitivity.find((r) => r.model === model && r.lost_sale_cost_rate === rate)?.total_cost ?? null;
   const rates = [...new Set(inv.lost_sale_cost_sensitivity.map((r) => r.lost_sale_cost_rate))].sort((x, y) => x - y);
   const leadTimes = [...new Set(inv.tradeoff.filter((r) => r.service_level === sl).map((r) => r.lead_time_days))].sort((x, y) => x - y);
+  const costRisesWithLead = models.every((x) =>
+    leadTimes.every((l, i) => i === 0 || (at(x, sl, l)?.total_cost ?? 0) > (at(x, sl, leadTimes[i - 1])?.total_cost ?? Infinity)),
+  );
   const repWindows = meta.backtest.windows.filter((w) => w.role === "reporting");
 
   return (
@@ -149,15 +152,22 @@ export default function ResultsPage() {
           />
         </div>
         <h3 className="mt-8 text-base font-semibold">Lead time ({fmtPct(sl, 0)} service level)</h3>
-        <div className="mt-2 max-w-[48rem] overflow-x-auto">
+        {costRisesWithLead && (
+          <p className="mt-1 max-w-[48rem] text-sm text-ink-2">Every model costs more as the lead time grows, because orders must cover more days.</p>
+        )}
+        <div className="mt-3 grid max-w-[60rem] items-start gap-6 md:grid-cols-2">
           <Table
-            caption="Total simulated cost by lead time"
-            columns={["Model", ...leadTimes.map((l) => `${l} days: cost`), ...leadTimes.map((l) => `${l} days: fill rate`)]}
-            rows={models.map((x) => [
-              modelLabel(x),
-              ...leadTimes.map((l) => fmtUsd(at(x, sl, l)?.total_cost)),
-              ...leadTimes.map((l) => fmtPct(at(x, sl, l)?.fill_rate, 1)),
-            ])}
+            caption="Total simulated cost, by lead time"
+            captionVisible
+            columns={["Model", ...leadTimes.map((l) => `${l} days`)]}
+            rows={models.map((x) => [modelLabel(x), ...leadTimes.map((l) => fmtUsd(at(x, sl, l)?.total_cost))])}
+            highlight={(i) => models[i] === sel || models[i] === base}
+          />
+          <Table
+            caption="Fill rate, by lead time"
+            captionVisible
+            columns={["Model", ...leadTimes.map((l) => `${l} days`)]}
+            rows={models.map((x) => [modelLabel(x), ...leadTimes.map((l) => fmtPct(at(x, sl, l)?.fill_rate, 1))])}
             highlight={(i) => models[i] === sel || models[i] === base}
           />
         </div>
@@ -200,7 +210,7 @@ export default function ResultsPage() {
           The 80% and 95% daily ranges were set from errors on windows 1–3 and checked on windows 4–6 without adjustment. A
           well-calibrated range holds about as often as its name says.
         </p>
-        <div className="mt-4 grid gap-8 lg:grid-cols-2">
+        <div className="mt-4 grid items-start gap-8 lg:grid-cols-2">
           <Table
             caption="Share of days inside the range, windows 4–6, all products"
             captionVisible

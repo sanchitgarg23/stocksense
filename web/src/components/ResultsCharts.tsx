@@ -3,6 +3,7 @@
 import { CartesianGrid, LabelList, Line, LineChart, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts";
 import { fmtInt, fmtPct, fmtUsd } from "@/lib/format";
 import { isFocus, modelColor, modelLabel } from "@/lib/models";
+import { useNarrow } from "@/lib/useMedia";
 
 const AXIS = { fontSize: 12.5, fill: "var(--ink-2)" };
 
@@ -57,10 +58,15 @@ interface EndLabelProps {
 function endLabel(last: number, text: string, dy: number, focus: boolean) {
   function EndLabel(p: EndLabelProps) {
     if (p.index !== last || p.x === undefined || p.y === undefined) return null;
+    const x = Number(p.x);
+    const y = Number(p.y);
     return (
-      <text x={Number(p.x) + 9} y={Number(p.y) + dy} dominantBaseline="middle" fontSize={12.5} fill={focus ? "var(--ink)" : "var(--ink-2)"} fontWeight={focus ? 600 : 400}>
-        {text}
-      </text>
+      <g>
+        {Math.abs(dy) > 6 && <line x1={x + 3} y1={y} x2={x + 8} y2={y + dy} stroke="var(--rule-strong)" strokeWidth={1} />}
+        <text x={x + 9} y={y + dy} dominantBaseline="middle" fontSize={12.5} fill={focus ? "var(--ink)" : "var(--ink-2)"} fontWeight={focus ? 600 : 400}>
+          {text}
+        </text>
+      </g>
     );
   }
   return EndLabel;
@@ -74,24 +80,25 @@ export interface TradeoffPoint {
 }
 
 export function TradeoffChart({ points, models, selected, baseline }: { points: TradeoffPoint[]; models: string[]; selected: string; baseline: string }) {
+  const narrow = useNarrow();
   const ys = points.map((p) => p.fill_rate);
   const xs = points.map((p) => p.avg_stock_units);
   const yAxis = niceAxis(Math.min(...ys), Math.max(...ys), 0.005);
-  const xAxis = niceAxis(Math.min(...xs), Math.max(...xs), 1000);
+  const xAxis = niceAxis(Math.min(...xs), Math.max(...xs), narrow ? 3000 : 1000);
   const order = [...models].sort((a, b) => Number(isFocus(a, selected, baseline)) - Number(isFocus(b, selected, baseline)));
   const ends = models.map((m) => {
     const s = points.filter((p) => p.model === m).sort((a, b) => a.service_level - b.service_level);
     return { model: m, x: s[s.length - 1].avg_stock_units, y: s[s.length - 1].fill_rate };
   });
-  const offs = labelOffsets(ends, xAxis.domain, yAxis.domain, { w: 820, h: 330 });
+  const offs = labelOffsets(ends, xAxis.domain, yAxis.domain, narrow ? { w: 190, h: 370 } : { w: 820, h: 330 });
   return (
-    <div className="h-[380px] w-full" data-testid="tradeoff-chart">
+    <div className="h-[440px] w-full sm:h-[380px]" data-testid="tradeoff-chart">
       <ResponsiveContainer width="100%" height="100%">
-        <ScatterChart margin={{ top: 16, right: 120, bottom: 28, left: 8 }} accessibilityLayer>
+        <ScatterChart margin={{ top: 16, right: narrow ? 104 : 120, bottom: 28, left: 0 }} accessibilityLayer>
           <CartesianGrid stroke="var(--rule)" vertical={false} />
           <XAxis type="number" dataKey="avg_stock_units" domain={xAxis.domain} ticks={xAxis.ticks} tick={AXIS} tickLine={false}
             axisLine={{ stroke: "var(--rule-strong)" }} tickFormatter={(v: number) => fmtInt(v)}
-            label={{ value: "Average stock on hand, all products (units, simulated)", position: "bottom", offset: 10, ...AXIS }} />
+            label={{ value: narrow ? "Average stock (units, simulated)" : "Average stock on hand, all products (units, simulated)", position: "bottom", offset: 10, ...AXIS }} />
           <YAxis type="number" dataKey="fill_rate" domain={yAxis.domain} ticks={yAxis.ticks} tick={AXIS} tickLine={false} axisLine={false}
             width={56} tickFormatter={(v: number) => fmtPct(v, 1)} />
           <Tooltip
@@ -141,15 +148,16 @@ export interface CostPoint {
 }
 
 export function CostChart({ data, models, selected, baseline }: { data: CostPoint[]; models: string[]; selected: string; baseline: string }) {
+  const narrow = useNarrow();
   const last = data[data.length - 1];
   const vals = data.flatMap((d) => models.map((m) => d[m]));
   const yAxis = niceAxis(Math.min(...vals), Math.max(...vals), 250);
-  const offs = labelOffsets(models.map((m) => ({ model: m, x: last.rate, y: last[m] })), [data[0].rate, last.rate], yAxis.domain, { w: 400, h: 250 });
+  const offs = labelOffsets(models.map((m) => ({ model: m, x: last.rate, y: last[m] })), [data[0].rate, last.rate], yAxis.domain, narrow ? { w: 190, h: 250 } : { w: 400, h: 250 });
   const order = [...models].sort((a, b) => Number(isFocus(a, selected, baseline)) - Number(isFocus(b, selected, baseline)));
   return (
     <div className="h-[300px] w-full" data-testid="cost-chart">
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 16, right: 120, bottom: 28, left: 8 }} accessibilityLayer>
+        <LineChart data={data} margin={{ top: 16, right: narrow ? 104 : 120, bottom: 28, left: 0 }} accessibilityLayer>
           <CartesianGrid stroke="var(--rule)" vertical={false} />
           <XAxis dataKey="rate" type="number" domain={["dataMin", "dataMax"]} ticks={data.map((d) => d.rate)} tick={AXIS} tickLine={false}
             axisLine={{ stroke: "var(--rule-strong)" }} tickFormatter={(v: number) => fmtPct(v, 0)}

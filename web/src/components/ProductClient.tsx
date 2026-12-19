@@ -24,6 +24,9 @@ function Accuracy({ series, meta }: { series: SeriesFile; meta: Metadata }) {
     return <p className="text-sm text-ink-2">No backtest result is available for this product.</p>;
   }
   const better = b && b.wape !== null ? a.wape < b.wape : null;
+  // When the two primary metrics disagree, say so instead of reporting only one.
+  const rmsseBetter = b && a.rmsse !== null && b.rmsse !== null && a.rmsse !== b.rmsse ? a.rmsse < b.rmsse : null;
+  const disagree = better !== null && rmsseBetter !== null && better !== rmsseBetter && a.wape !== b?.wape;
   return (
     <div>
       <p className="max-w-[46rem] text-base">
@@ -32,6 +35,11 @@ function Accuracy({ series, meta }: { series: SeriesFile; meta: Metadata }) {
         {b && b.wape !== null && (
           <>
             , {better ? "better than" : a.wape === b.wape ? "the same as" : "worse than"} {modelLabel(base)} ({fmtPct(b.wape, 0)})
+          </>
+        )}
+        {disagree && b && (
+          <>
+            , but {rmsseBetter ? "better" : "worse"} on RMSSE ({fmtNum(a.rmsse, 2)} against {fmtNum(b.rmsse, 2)})
           </>
         )}
         . Over the period it forecast {a.bias !== null && a.bias >= 0 ? "too much" : "too little"} overall by{" "}

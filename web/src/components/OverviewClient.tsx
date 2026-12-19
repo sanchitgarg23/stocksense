@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Button, Field, Select, TextInput } from "@/components/Controls";
 import { Runway, RunwayLegend } from "@/components/Runway";
 import { StatusGlyph, StatusMark } from "@/components/StatusMark";
@@ -42,6 +42,10 @@ export function OverviewClient({ meta, overview }: { meta: Metadata; overview: O
     sl: String(meta.policy.default_service_level),
   };
   const { state, set, reset } = useUrlState(defaults);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const activeFilters = (["store", "cat", "status", "sort", "lt", "sl"] as const).filter((k) => state[k] !== defaults[k]).length;
+  // On phones the filters other than search fold away so the list starts near the top.
+  const more = filtersOpen ? "" : "max-sm:hidden";
   const [ltMin, ltMax] = meta.policy.lead_time_range_days;
   const lt = Math.min(ltMax, Math.max(ltMin, Number.parseInt(state.lt, 10) || meta.policy.default_lead_time_days));
   const sl = meta.policy.service_levels.includes(Number(state.sl)) ? Number(state.sl) : meta.policy.default_service_level;
@@ -136,34 +140,60 @@ export function OverviewClient({ meta, overview }: { meta: Metadata; overview: O
         className="mt-6 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 lg:grid-cols-[minmax(12rem,1.6fr)_repeat(6,minmax(0,1fr))]"
         onSubmit={(e) => e.preventDefault()}
       >
-        <div className="col-span-2 sm:col-span-4 lg:col-span-1">
-          <Field label="Search product ID" htmlFor="f-q">
-            <TextInput id="f-q" value={state.q} onChange={(v) => set({ q: v })} placeholder="e.g. FOODS_3_090" testId="search" />
-          </Field>
+        <div className="col-span-2 flex items-end gap-3 sm:col-span-4 lg:col-span-1">
+          <div className="min-w-0 flex-1">
+            <Field label="Search product ID" htmlFor="f-q">
+              <TextInput id="f-q" value={state.q} onChange={(v) => set({ q: v })} placeholder="e.g. FOODS_3_090" testId="search" />
+            </Field>
+          </div>
+          <button
+            type="button"
+            className="h-10 shrink-0 rounded border border-rule-strong bg-surface px-3 text-sm font-medium sm:hidden"
+            aria-expanded={filtersOpen}
+            aria-controls="more-filters"
+            onClick={() => setFiltersOpen((o) => !o)}
+            data-testid="filters-toggle"
+          >
+            {filtersOpen ? "Hide filters" : `Filters${activeFilters ? ` (${activeFilters})` : ""}`}
+          </button>
         </div>
+        <div id="more-filters" className="contents">
+        <div className={more}>
         <Field label="Store" htmlFor="f-store">
           <Select id="f-store" value={state.store} onChange={(v) => set({ store: v })} testId="filter-store"
             options={[{ value: "", label: "All stores" }, ...stores.map((s) => ({ value: s, label: s }))]} />
         </Field>
+        </div>
+        <div className={more}>
         <Field label="Category" htmlFor="f-cat">
           <Select id="f-cat" value={state.cat} onChange={(v) => set({ cat: v })} testId="filter-cat"
             options={[{ value: "", label: "All categories" }, ...cats.map((c) => ({ value: c, label: c }))]} />
         </Field>
+        </div>
+        <div className={more}>
         <Field label="Status" htmlFor="f-status">
           <Select id="f-status" value={state.status} onChange={(v) => set({ status: v })} testId="filter-status"
             options={[{ value: "", label: "All statuses" }, ...STATUS_ORDER.map((s) => ({ value: s, label: STATUS_LABEL[s] }))]} />
         </Field>
+        </div>
+        <div className={more}>
         <Field label="Sort by" htmlFor="f-sort">
           <Select id="f-sort" value={state.sort} onChange={(v) => set({ sort: v })} options={SORTS} testId="sort" />
         </Field>
+        </div>
+        <div className={more}>
         <Field label="Lead time" htmlFor="f-lt">
           <Select id="f-lt" value={String(lt)} onChange={(v) => set({ lt: v })} testId="lead-time"
             options={Array.from({ length: ltMax - ltMin + 1 }, (_, i) => ltMin + i).map((d) => ({ value: String(d), label: plural(d, "day") }))} />
         </Field>
+        </div>
+        <div className={more}>
         <Field label="Service level" htmlFor="f-sl">
           <Select id="f-sl" value={String(sl)} onChange={(v) => set({ sl: v })} testId="service-level"
             options={meta.policy.service_levels.map((s) => ({ value: String(s), label: fmtPct(s, 0) }))} />
         </Field>
+        </div>
+        </div>
       </form>
 
       <div className="mt-6 flex flex-wrap items-end justify-between gap-3">
@@ -183,22 +213,28 @@ export function OverviewClient({ meta, overview }: { meta: Metadata; overview: O
         </div>
       ) : (
         <>
-          <div className={`mt-3 hidden border-b border-rule-strong pb-2 text-xs font-medium text-ink-2 ${GRID}`} aria-hidden="true">
-            <span className="text-right">#</span>
-            <span>Product</span>
-            <span>Status</span>
-            <span className="relative block h-4">
-              <span>Stock runway, days</span>
-              {[0, 7, 14, 21, 28].map((d) => (
-                <span key={d} className="absolute top-4 -translate-x-1/2" style={{ left: `${(d / horizon) * 100}%` }}>
-                  {d}
-                </span>
-              ))}
+          <div className={`mt-3 border-b border-rule-strong pb-1.5 text-xs font-medium text-ink-2 lg:items-end ${GRID}`} aria-hidden="true">
+            <span className="hidden text-right lg:block">#</span>
+            <span className="hidden lg:block">Product</span>
+            <span className="hidden lg:block">Status</span>
+            <span className="block" data-testid="runway-header">
+              <span className="block">Stock runway, days</span>
+              <span className="relative mt-1 block h-4">
+                {Array.from({ length: Math.floor(horizon / 7) + 1 }, (_, i) => i * 7).map((d, i, all) => (
+                  <span
+                    key={d}
+                    className={`absolute top-0 font-normal ${i === 0 ? "" : i === all.length - 1 ? "-translate-x-full" : "-translate-x-1/2"}`}
+                    style={{ left: `${(d / horizon) * 100}%` }}
+                  >
+                    {d}
+                  </span>
+                ))}
+              </span>
             </span>
-            <span className="text-right">Days left</span>
-            <span>Runs out</span>
-            <span className="text-right">Order</span>
-            <span className="text-right">On hand + on order</span>
+            <span className="hidden text-right lg:block">Days left</span>
+            <span className="hidden lg:block">Runs out</span>
+            <span className="hidden text-right lg:block">Order</span>
+            <span className="hidden text-right lg:block">On hand + on order</span>
           </div>
           <ol className="mt-1" data-testid="product-list">
             {shown.map(({ row, rec }) => (
@@ -246,10 +282,12 @@ export function OverviewClient({ meta, overview }: { meta: Metadata; overview: O
                     <span className="lg:sr-only"> units</span>
                   </span>
                   <span className="lg:text-right lg:text-xs">
-                    <span className="sr-only">Simulated stock: </span>
-                    <span className="lg:hidden">Stock </span>
-                    {fmtInt(row.on_hand)} + {fmtInt(rec.on_order)}
-                    <span className="sr-only"> on order</span>
+                    <span className="lg:hidden">On hand {fmtInt(row.on_hand)}, on order {fmtInt(rec.on_order)}</span>
+                    <span className="max-lg:hidden">
+                      <span className="sr-only">Simulated stock: on hand </span>
+                      {fmtInt(row.on_hand)} + {fmtInt(rec.on_order)}
+                      <span className="sr-only"> on order</span>
+                    </span>
                   </span>
                 </span>
               </li>

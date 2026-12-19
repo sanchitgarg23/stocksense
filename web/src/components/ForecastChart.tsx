@@ -4,7 +4,8 @@ import { Area, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip,
 import { DataTable } from "@/components/DataTable";
 import { fmtDay, fmtNum, weekday } from "@/lib/format";
 import { modelLabel } from "@/lib/models";
-import { addDays } from "@/lib/reorder";
+import { addDays, daysBetween } from "@/lib/reorder";
+import { useNarrow } from "@/lib/useMedia";
 import type { Metadata, SeriesFile } from "@/lib/types";
 
 interface Point {
@@ -58,6 +59,7 @@ function ChartTooltip({ active, payload }: { active?: boolean; payload?: { paylo
 }
 
 export function ForecastChart({ series, meta }: { series: SeriesFile; meta: Metadata }) {
+  const narrow = useNarrow();
   const pts = buildPoints(series);
   const first = pts[0].date;
   const last = pts[pts.length - 1].date;
@@ -65,14 +67,27 @@ export function ForecastChart({ series, meta }: { series: SeriesFile; meta: Meta
   // One marker per day; two events on one day share it.
   const eventDays = [...new Set(events.map((e) => e.date))];
   const eventNo = new Map(eventDays.map((d, i) => [d, i + 1]));
-  const ticks = pts.filter((_, i) => i % 7 === (pts.length - 1) % 7).map((p) => p.date);
+  // Markers within a few days of each other share one label ("1, 2") so numbers never overlap.
+  const markerLabel = new Map<string, string>();
+  let lead = "";
+  for (const d of eventDays) {
+    if (lead && daysBetween(lead, d) <= (narrow ? 6 : 3)) {
+      markerLabel.set(lead, `${markerLabel.get(lead)},${eventNo.get(d)}`);
+      markerLabel.set(d, "");
+    } else {
+      lead = d;
+      markerLabel.set(d, String(eventNo.get(d)));
+    }
+  }
+  const step = narrow ? 14 : 7;
+  const ticks = pts.filter((_, i) => i % step === (pts.length - 1) % step).map((p) => p.date);
   const origin = series.forecast.origin;
 
   return (
     <figure>
       <div className="h-[300px] w-full sm:h-[340px]" data-testid="forecast-chart">
         <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={pts} margin={{ top: 28, right: 12, bottom: 0, left: 0 }} accessibilityLayer>
+          <ComposedChart data={pts} margin={{ top: 44, right: 12, bottom: 0, left: 0 }} accessibilityLayer>
             <XAxis
               dataKey="date"
               ticks={ticks}
@@ -90,7 +105,7 @@ export function ForecastChart({ series, meta }: { series: SeriesFile; meta: Meta
                 x={d}
                 stroke="var(--rule-strong)"
                 strokeDasharray="2 3"
-                label={{ value: String(eventNo.get(d)), position: "top", fontSize: 12.5, fill: "var(--ink-2)" }}
+                label={{ value: markerLabel.get(d), position: "top", fontSize: 12.5, fill: "var(--ink-2)" }}
               />
             ))}
             <Area dataKey="b95" stroke="none" fill="var(--primary)" fillOpacity={0.12} isAnimationActive={false} activeDot={false} />
@@ -101,7 +116,7 @@ export function ForecastChart({ series, meta }: { series: SeriesFile; meta: Meta
               x={origin}
               stroke="var(--ink)"
               strokeWidth={1}
-              label={{ value: `Data ends ${fmtDay(origin)}`, position: "insideTopLeft", fontSize: 12.5, fill: "var(--ink)", dx: -4, dy: -22 }}
+              label={{ value: `Data ends ${fmtDay(origin)}`, position: "top", fontSize: 12.5, fill: "var(--ink)", fontWeight: 500, dy: -20 }}
             />
             <Tooltip content={<ChartTooltip />} cursor={{ stroke: "var(--rule-strong)" }} isAnimationActive={false} />
           </ComposedChart>
