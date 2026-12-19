@@ -114,8 +114,8 @@ export function SimulatorClient({ meta, products, defaultId }: { meta: Metadata;
         using the same formulas as the product list. Starting stock is simulated; forecasts start {fmtDay(addDays(origin, 1))}.
       </p>
 
-      <div className="mt-8 grid gap-x-12 gap-y-8 lg:grid-cols-[19rem_minmax(0,1fr)]">
-        <form className="flex flex-col gap-5 lg:border-r lg:border-rule lg:pr-10" aria-label="Simulator inputs" onSubmit={(e) => e.preventDefault()}>
+      <div className="mt-8 grid gap-x-12 gap-y-8 md:grid-cols-[16rem_minmax(0,1fr)] lg:grid-cols-[19rem_minmax(0,1fr)]">
+        <form className="flex flex-col gap-5 md:border-r md:border-rule md:pr-6 lg:pr-10" aria-label="Simulator inputs" onSubmit={(e) => e.preventDefault()}>
           <Field label="Product" htmlFor="s-id">
             <select
               id="s-id"
@@ -142,7 +142,7 @@ export function SimulatorClient({ meta, products, defaultId }: { meta: Metadata;
                 describedBy={onHand === null ? "s-oh-err" : undefined} />
             </Field>
             {onHand === null && <p id="s-oh-err" className="-mt-2 text-xs font-medium text-critical">Enter a whole number, 0 or more.</p>}
-            <div className="grid grid-cols-[1fr_8.5rem] gap-3">
+            <div className="grid grid-cols-2 gap-3">
               <Field label="On order, units" htmlFor="s-oo">
                 <NumberInput id="s-oo" value={ooText} min={0} onChange={(v) => typeCount("oo", v)} testId="sim-on-order"
                   describedBy={onOrder === null ? "s-oo-err" : undefined} />

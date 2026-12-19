@@ -85,6 +85,9 @@ export function OverviewClient({ meta, overview }: { meta: Metadata; overview: O
   return (
     <div>
       <section aria-labelledby="summary" className="max-w-[60rem]">
+        <p className="mb-2 text-sm text-ink-2" data-testid="kicker">
+          Reorder list for {overview.series.length} Walmart products (M5 data), from {meta.forecast.horizon_days}-day demand forecasts
+        </p>
         <h1 id="summary" className="text-xl font-semibold tracking-tight" data-testid="summary">
           {attention === 0
             ? `None of the ${overview.series.length} products needs urgent attention.`

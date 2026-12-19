@@ -52,7 +52,26 @@ a session ending. Models, frozen rules and past results are not changed.
          worse, while RMSSE disagreed; it now says so when the two disagree.
       10. Method timeline on phones: end dates overlapped and the forecast
           label overflowed its bar.
-- [ ] Design review round 2
+- [x] Design review round 2. Ten remaining problems, by user impact:
+      1. Nothing on the Overview said what the site is; a one-line kicker
+         now does ("Reorder list for 90 Walmart products ...").
+      2. Results at 768 px: headline figures wrapped ("10,502 / units").
+      3. Results: the "XGBoost" tag beside each figure was ambiguous; the
+         baseline is now "against 12,376 units for Weekday-mean-4".
+      4. Results at 768 px: the three caveats were squeezed into narrow
+         columns; they stack until 1024 px.
+      5. Simulator on tablets: inputs ran full width above the result, so a
+         change and its effect were a screen apart; side by side from 768 px.
+      6. Simulator: the on-order count field was too narrow at 768 px.
+      7. Method: "(Bound level: 95%)" repeated on every status, even where
+         unused; stated once.
+      8. Results charts: labels moved apart had no link to their points;
+         leader lines added.
+      9. Method timeline on phones: the forecast bar label overflowed.
+      10. Lead-time note on Results claimed costs always rise; now shown only
+          if the data say so for every model.
+      10-second check at 375 and 1440 px: the first screen shows what the
+      site is, that HOBBIES_1_370_TX_1 comes first, and to order 51 units.
 - [ ] Browser tests (filtering, product, simulator, shared URLs, theme, mobile nav)
 - [ ] Accessibility checks (axe) and Lighthouse scores
 - [ ] Sub-path build check (/stocksense)

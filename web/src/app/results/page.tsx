@@ -68,12 +68,12 @@ export default function ResultsPage() {
           ].map(([label, va, vb], i) => (
             <div key={label} className={`py-4 sm:px-5 ${i ? "border-t border-rule sm:border-l sm:border-t-0" : "sm:pl-0"}`}>
               <dt className="text-xs font-medium text-ink-2">{label}</dt>
-              <dd className="mt-1">
-                <span className="text-xl font-semibold">{va}</span>
-                <span className="ml-2 text-sm text-ink-2">{modelLabel(sel)}</span>
+              <dd className="mt-1 whitespace-nowrap text-xl font-semibold">
+                <span className="sr-only">{modelLabel(sel)}: </span>
+                {va}
               </dd>
               <dd className="text-sm text-ink-2">
-                {vb} {modelLabel(base)}
+                against <span className="whitespace-nowrap">{vb}</span> for {modelLabel(base)}
               </dd>
             </div>
           ))}
@@ -82,7 +82,7 @@ export default function ResultsPage() {
 
       <section aria-labelledby="caveats-h" className="mt-10">
         <h2 id="caveats-h" className="sr-only">Three results that limit the headline</h2>
-        <div className="grid max-w-[64rem] gap-y-6 sm:grid-cols-3 sm:gap-x-8" data-testid="results-caveats">
+        <div className="grid max-w-[64rem] gap-y-6 lg:grid-cols-3 lg:gap-x-8" data-testid="results-caveats">
           <div className="border-t-2 border-ink pt-3">
             <h3 className="text-base font-semibold">Costlier lost sales shrink the gap</h3>
             <p className="mt-2 text-sm text-ink-2">

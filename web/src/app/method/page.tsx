@@ -117,11 +117,15 @@ export default function MethodPage() {
           cumulative forecast errors at the chosen service level. The order is the target minus stock on hand and on order,
           rounded up, never below zero. Stock on order counts from the day it arrives.
         </p>
-        <dl className="mt-4 max-w-[48rem] divide-y divide-rule border-y border-rule">
+        <p className="mt-3 max-w-[48rem] text-sm text-ink-2">
+          Statuses are checked in this order. The upper demand bound used for At risk is the {fmtPct(pol.status_bound_level, 0)}{" "}
+          cumulative bound.
+        </p>
+        <dl className="mt-3 max-w-[48rem] divide-y divide-rule border-y border-rule">
           {STATUS_ORDER.map((s) => (
             <div key={s} className="grid gap-1 py-2.5 sm:grid-cols-[7rem_1fr]">
               <dt className="text-sm font-medium">{STATUS_LABEL[s]}</dt>
-              <dd className="text-sm text-ink-2">{pol.status_rules[s]} (Bound level: {fmtPct(pol.status_bound_level, 0)}.)</dd>
+              <dd className="text-sm text-ink-2">{pol.status_rules[s]}</dd>
             </div>
           ))}
         </dl>
