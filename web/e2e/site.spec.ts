@@ -198,6 +198,34 @@ test.describe("readability fixes", () => {
   });
 });
 
+test.describe("live check (Phase 7)", () => {
+  const lc = data("live_check.json");
+  const pct = (x: number) => `${(100 * x).toFixed(1)}%`;
+
+  test("shows the live result from live_check.json with its provenance and caveats", async ({ page }) => {
+    await page.goto("./results/");
+    const sec = page.getByTestId("live-check");
+    await expect(sec.getByRole("heading", { name: "How did the forecasts do?" })).toBeVisible();
+    await expect(sec).toContainText("was published here before the actual sales were seen");
+    await expect(sec).toContainText(lc.provenance.baseline_tag);
+    await expect(sec).toContainText("Walmart's actual shelves");
+    await expect(sec).toContainText("secondary check");
+    const xgb = lc.primary.overall.find((r: { model: string }) => r.model === meta.forecast.model);
+    const table = page.getByTestId("live-compare-table");
+    await expect(table).toContainText(pct(xgb.wape));
+    await expect(table).toContainText(xgb.rmsse.toFixed(3));
+    const so = lc.stockouts.overall.find((r: { model: string }) => r.model === meta.forecast.model);
+    await expect(page.getByTestId("live-stockout-table")).toContainText(`${so.products_ran_out} of ${so.n_products}`);
+  });
+
+  test("publishes no daily series in live_check.json", async () => {
+    const walk = (o: unknown): boolean =>
+      Array.isArray(o) ? o.some((v) => typeof v === "number") || o.some(walk) : o !== null && typeof o === "object" ? Object.values(o).some(walk) : false;
+    expect(walk(lc)).toBe(false);
+    expect(lc.actuals_source.included).toBe(false);
+  });
+});
+
 test.describe("keyboard and accessibility", () => {
   test("skip link is the first stop and reaches the content", async ({ page }) => {
     await page.goto("./");

@@ -33,7 +33,11 @@ make download     # or: make all-data  (download -> data -> check-data -> eda)
   `sell_prices.csv`, each checked against the archive's CRC-32;
 - skips everything when the archive and the three files are already valid;
 - stops with the exact error if Zenodo is unreachable or a file is missing.
-  It never falls back to other data.
+  It never falls back to other data;
+- also fetches `sales_test_evaluation.csv`, the actual sales for 23 May to
+  19 June 2016 (`data.m5.actuals`), from the M5 organizers' Drive folder, and
+  deletes and refuses it unless its size and SHA-256 match the pinned values.
+  It is used only by `make live-check`; see `docs/live_check.md`.
 
 Raw files and the archive are git-ignored and must never be committed.
 

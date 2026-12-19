@@ -107,7 +107,8 @@ tests/                  pytest suite (m5_synthetic.py = M5-format fixture)
 docs/data.md            dataset, schema, validation, backtest windows, caveats
 docs/modelling.md       buckets, features, closures, models, metrics, selection, freeze, limits
 docs/inventory.md       rolling forecasts, intervals, shift warning, reorder policy, simulation, export
-frozen/                 phase3_selection.json and phase4_rules.json (tracked, tagged)
+docs/live_check.md      Phase 7: published forecast scored against the M5 evaluation-period actuals
+frozen/                 phase3_selection.json, phase4_rules.json, phase7_baseline.json (tracked, tagged)
 .github/workflows/       ci.yml (lint, tests on synthetic fixtures, web checks), pages.yml (deploy main)
 scripts/                thin CLIs (download_data, check_real_output, verify_real_data)
 data/{raw,interim,processed}/   data (git-ignored)
@@ -131,7 +132,7 @@ docs/lighthouse.json        last measured Lighthouse scores
 - `make test` — run pytest
 - `make check-config` — validate config.yaml
 - `make data` — build the M5 panel (needs the Kaggle files in data/raw/)
-- `make download` — fetch the M5 archive from Zenodo (MD5-checked) into data/raw/
+- `make download` — fetch the M5 archive from Zenodo (MD5-checked) and the evaluation-period actuals (size and SHA-256 pinned) into data/raw/
 - `make all-data` — download → data → check-data → eda, stopping at the first failure
 - `make verify-data` — independently re-check the panel against the raw CSVs
 - `make check-data` — check the real panel against the specification
@@ -144,6 +145,8 @@ docs/lighthouse.json        last measured Lighthouse scores
 - `make calibrate` — Phase 4 time check, windows 1-3 weekly forecasts, quantiles → frozen/phase4_rules.json
 - `make inventory` — after the phase4-frozen tag: windows 4-6 coverage, shift warning, simulation
 - `make export` — refit the selected model on all data, write web/public/data/*.json
+- `make live-baseline` — weekday-mean-4 for 23 May-19 Jun 2016 from frozen rules (frozen and tagged phase7-baseline-frozen; never rerun to change it)
+- `make live-check` — score the published XGBoost and the tagged baseline against the actuals; summary numbers only
 - `make test-web` — browser formula tests (bun)
 - `make web` — build the static site into web/out for `WEB_BASE_PATH` (default /stocksense)
 - `make web-test` — build, then bun unit tests and Playwright browser + axe tests

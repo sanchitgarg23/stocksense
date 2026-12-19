@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { DataTable, Table } from "@/components/DataTable";
 import { IntervalPlot } from "@/components/IntervalPlot";
+import { LiveCheckSection } from "@/components/LiveCheck";
 import { CostChart, TradeoffChart } from "@/components/ResultsCharts";
-import { getInventory, getMetadata, getModelComparison } from "@/lib/data";
+import { getInventory, getLiveCheck, getMetadata, getModelComparison } from "@/lib/data";
 import { fmtDateShort, fmtInt, fmtNum, fmtPct, fmtSigned, fmtSignedPct, fmtUsd } from "@/lib/format";
 import { modelLabel } from "@/lib/models";
 import { daysBetween } from "@/lib/reorder";
@@ -17,6 +18,7 @@ export default function ResultsPage() {
   const meta = getMetadata();
   const inv = getInventory();
   const mc = getModelComparison();
+  const lc = getLiveCheck();
   const sel = mc.selected_model;
   const base = mc.best_baseline;
   const sl = inv.settings.service_level;
@@ -228,6 +230,8 @@ export default function ResultsPage() {
         </div>
         <p className="mt-2 text-xs text-ink-2">Width: average range width in units per day.</p>
       </section>
+
+      <LiveCheckSection lc={lc} mc={mc} />
 
       <section aria-labelledby="cost-h" className={SECTION}>
         <h2 id="cost-h" className={H2}>Cost sensitivity</h2>

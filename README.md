@@ -11,6 +11,9 @@ stock will last, and which products need attention first.
 **Historical demo: data to 22 May 2016.** Built on the public M5 dataset.
 Stock, orders and costs are simulated, because M5 has no inventory records.
 
+This is a non-commercial, educational project. The M5 data is not included in
+this repository.
+
 [![The Overview: 15 of 90 products need attention, ranked by urgency](docs/overview-still.jpg)](docs/flow.gif)
 
 *Click the image for a 30-second walkthrough (GIF, 3.9 MB): the ranked
@@ -96,6 +99,69 @@ flagged XGBoost forecasts had 1.28 times the error of unflagged ones
 (interval 1.04–1.55). On windows 4–6 the ratio was 1.01 (0.82–1.22): no real
 difference. The warning never changes a forecast or an order.
 
+## Live check: the published forecast against actual sales
+
+The site forecasts 23 May to 19 June 2016. The M5 organizers later released
+the actual sales for those days (`sales_test_evaluation.csv`, linked from
+[M5-methods](https://github.com/Mcompetitions/M5-methods); size and SHA-256
+pinned in `config.yaml`; not included in this repository). Both forecasts were
+scored once with `make live-check`, and nothing was changed afterwards:
+
+- **XGBoost** exactly as published on the site, **before the actual sales
+  were seen**.
+- **Weekday-mean-4** was never published. It was **computed afterwards**, from
+  sales up to 22 May 2016 and the frozen Phase 3 and 4 settings only, with the
+  actuals file off the machine. It was committed with its SHA-256 and **tagged
+  `phase7-baseline-frozen` before scoring**; the scorer refuses it if the hash
+  or the tag does not match.
+
+| Model | Period | WAPE | RMSSE | Bias | 80% range held | 95% range held |
+|---|---|---:|---:|---:|---:|---:|
+| XGBoost | Backtest, windows 4–6 | 40.9% | 0.652 | +0.9% | 80.2% | 96.2% |
+| XGBoost | **Live, 28 days** | **40.9%** | **0.696** | **−10.3%** | **78.9%** | **95.6%** |
+| XGBoost | Live, without 19 Jun (secondary check) | 41.1% | 0.692 | −10.0% | 79.2% | 95.8% |
+| Weekday-mean-4 | Backtest, windows 4–6 | 42.6% | 0.692 | −0.2% | 82.2% | 95.9% |
+| Weekday-mean-4 | **Live, 28 days** | **41.6%** | **0.724** | **−10.4%** | **81.9%** | **96.3%** |
+| Weekday-mean-4 | Live, without 19 Jun (secondary check) | 42.0% | 0.721 | −10.3% | 82.2% | 96.5% |
+
+- **Both models forecast about 10% too little** in total, where the backtest
+  was within 1%, and both had a worse RMSSE than in the backtest. Why sales
+  ran above the forecasts has not been investigated.
+- **XGBoost was still more accurate than the baseline.** Per product, its RMSSE
+  averaged 0.028 below the baseline's (95% bootstrap interval −0.047 to
+  −0.009, over 90 products), a smaller gap than in the backtest (−0.040). The
+  bootstrap treats products as independent, so the interval may be too narrow.
+- **The ranges still held about as often as their names say** (78.9% and
+  95.6% for XGBoost), despite the low bias.
+- **Secondary check:** 19 June is Father's Day (and the end of the NBA Finals)
+  in the M5 calendar. Leaving it out changes little.
+
+By category, live period:
+
+| Model | Category | WAPE | RMSSE | Bias | 80% held | 95% held |
+|---|---|---:|---:|---:|---:|---:|
+| XGBoost | FOODS | 30.9% | 0.766 | −12.0% | 75.0% | 96.0% |
+| XGBoost | HOBBIES | 76.5% | 0.649 | −9.6% | 79.2% | 94.6% |
+| XGBoost | HOUSEHOLD | 49.9% | 0.673 | −3.6% | 82.6% | 96.3% |
+| Weekday-mean-4 | FOODS | 30.4% | 0.786 | −11.5% | 85.6% | 97.5% |
+| Weekday-mean-4 | HOBBIES | 83.2% | 0.699 | −5.4% | 77.1% | 95.0% |
+| Weekday-mean-4 | HOUSEHOLD | 50.5% | 0.687 | −10.2% | 83.0% | 96.5% |
+
+**Products that ran out (simulated stock).** Each model's recommended order
+from 22 May, with the same published starting stock and stock on order, was
+replayed against actual sales over the 14 days the order is meant to cover
+(7-day lead time plus a 7-day review period):
+
+| Model | Products that ran out | Product-days short | Share of sales met |
+|---|---:|---:|---:|
+| XGBoost | 11 of 90 (FOODS 5, HOBBIES 5, HOUSEHOLD 1) | 17 | 98.7% |
+| Weekday-mean-4 | 9 of 90 (FOODS 3, HOBBIES 5, HOUSEHOLD 1) | 13 | 99.1% |
+
+XGBoost's leaner orders ran out slightly more often here, the opposite of the
+backtest replay, where the two had the same fill rate. The stock is simulated,
+and the real sales were themselves limited by Walmart's actual shelves, which
+this replay does not know.
+
 ## How it avoids fooling itself
 
 - **Locked backtest.** Six back-to-back 28-day windows end on the last sales
@@ -134,6 +200,9 @@ inventory rules were frozen. Details: [docs/modelling.md](docs/modelling.md),
   Results say nothing about slow, intermittent products.
 - **Intervals may be too narrow.** The bootstraps treat products as independent,
   but products in one store share shocks.
+- **One live check.** The comparison with actual sales covers a single
+  28-day period from one forecast origin; the weekday-mean-4 side of it was
+  computed after the actuals were downloaded (from frozen rules, then tagged).
 
 ## Run it
 
@@ -152,7 +221,8 @@ The exported JSON is committed, so the website builds without the data. To
 rerun the pipeline from the raw data:
 
 ```bash
-make all-data     # download M5 from Zenodo (MD5-checked), build and check the panel
+make all-data     # download M5 from Zenodo (MD5-checked) and the evaluation-period
+                  # actuals (SHA-256-checked), build and check the panel
 make features     # feature tables + leakage checks
 make baseline     # seasonal-naive baseline on all six windows
 make train        # tune on windows 1-3, select, write frozen/phase3_selection.json
@@ -160,6 +230,8 @@ make compare      # every frozen model on all six windows
 make calibrate    # windows 1-3 forecast errors -> frozen/phase4_rules.json
 make inventory    # windows 4-6 coverage, shift warning, stock simulation
 make export       # refit on all data, write web/public/data/*.json
+make live-baseline  # weekday-mean-4 for 23 May-19 Jun from frozen rules (already frozen and tagged)
+make live-check   # score both forecasts against the actuals; summary numbers only
 ```
 
 `compare`, `inventory` and `export` refuse to run if a frozen file differs
@@ -217,7 +289,14 @@ web/                   Next.js static site (TypeScript, Tailwind, Recharts)
 competition, not to this repository's licence. The raw M5 files are **not
 included**: `make download` fetches them from a Zenodo mirror
 (doi:10.5281/zenodo.12636070, which lists CC-BY-4.0, as stated by its
-uploader), and you use them under Kaggle's terms.
+uploader), and you use them under Kaggle's terms. The actual sales for the
+forecast period (`sales_test_evaluation.csv`, from the M5 organizers' Drive
+folder linked in [M5-methods](https://github.com/Mcompetitions/M5-methods)) are
+also fetched by `make download` and never committed; the site shows only
+summary scores computed from them, no daily actual sales.
+
+This is a non-commercial, educational project, in line with the M5
+competition rules on use of the data.
 
 The website's JSON in `web/public/data` does include values derived from M5,
 which the static site needs: for each of the 90 products, the last 56 days of

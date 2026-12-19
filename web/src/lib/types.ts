@@ -223,3 +223,43 @@ export interface Inventory extends Versioned {
   cost_bootstrap: BootstrapResult & { total_selected: number | null; total_baseline: number | null; relative_difference: number | null };
   cost_bootstrap_by_lost_sale_rate: (BootstrapResult & { lost_sale_cost_rate: number })[];
 }
+
+/** Phase 7: the published forecast scored against actual sales (live_check.json). Summary numbers only. */
+export interface LiveMetricRow {
+  model: ModelName;
+  wape: number | null;
+  rmsse: number | null;
+  bias: number | null;
+  coverage_80: number | null;
+  coverage_95: number | null;
+  n_series: number;
+  n_days: number;
+}
+
+export interface LiveView {
+  label: string;
+  overall: LiveMetricRow[];
+  by_category: (LiveMetricRow & { cat_id: Category })[];
+  bootstrap_rmsse_diff: BootstrapResult & { model: ModelName; baseline: ModelName };
+}
+
+export interface LiveStockoutRow {
+  model: ModelName;
+  products_ran_out: number;
+  n_products: number;
+  stockout_days: number;
+  fill_rate: number | null;
+  days: number;
+}
+
+export interface LiveCheck extends Versioned {
+  period: { origin: IsoDate; start: IsoDate; end: IsoDate; days: number };
+  n_products: number;
+  provenance: Record<string, string> & { baseline_tag: string; baseline_sha256: string };
+  actuals_source: { name: string; url: string; sha256: string; included: false };
+  primary: LiveView;
+  secondary: LiveView & { excluded_dates: IsoDate[]; reason: string };
+  stockouts: { simulated: true; overall: LiveStockoutRow[]; by_category: (LiveStockoutRow & { cat_id: Category })[] };
+  backtest_w4_6: { model: ModelName; wape: number | null; rmsse: number | null; bias: number | null; coverage_80: number | null; coverage_95: number | null }[];
+  notes: string[];
+}

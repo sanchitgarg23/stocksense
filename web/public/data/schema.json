@@ -1749,6 +1749,739 @@
     "tradeoff"
    ],
    "additionalProperties": false
+  },
+  "live_check": {
+   "type": "object",
+   "properties": {
+    "schema_version": {
+     "type": "string",
+     "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "data_version": {
+     "type": "string",
+     "minLength": 1
+    },
+    "period": {
+     "type": "object",
+     "properties": {
+      "origin": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "start": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "end": {
+       "type": "string",
+       "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "days": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "days",
+      "end",
+      "origin",
+      "start"
+     ],
+     "additionalProperties": false
+    },
+    "n_products": {
+     "type": "integer"
+    },
+    "provenance": {
+     "type": "object",
+     "properties": {
+      "baseline_tag": {
+       "type": "string"
+      },
+      "baseline_sha256": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{64}$"
+      }
+     },
+     "required": [
+      "baseline_sha256",
+      "baseline_tag"
+     ],
+     "additionalProperties": {
+      "type": "string"
+     }
+    },
+    "actuals_source": {
+     "type": "object",
+     "properties": {
+      "name": {
+       "type": "string"
+      },
+      "url": {
+       "type": "string"
+      },
+      "sha256": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{64}$"
+      },
+      "included": {
+       "const": false
+      }
+     },
+     "required": [
+      "included",
+      "name",
+      "sha256",
+      "url"
+     ],
+     "additionalProperties": false
+    },
+    "primary": {
+     "type": "object",
+     "properties": {
+      "label": {
+       "type": "string"
+      },
+      "overall": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "model": {
+          "type": "string",
+          "enum": [
+           "seasonal_naive",
+           "weekday_mean_4",
+           "sarimax",
+           "random_forest",
+           "xgboost",
+           "ensemble"
+          ]
+         },
+         "wape": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "rmsse": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "bias": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "coverage_80": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "coverage_95": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "n_series": {
+          "type": "integer"
+         },
+         "n_days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "bias",
+         "coverage_80",
+         "coverage_95",
+         "model",
+         "n_days",
+         "n_series",
+         "rmsse",
+         "wape"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "by_category": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "model": {
+          "type": "string",
+          "enum": [
+           "seasonal_naive",
+           "weekday_mean_4",
+           "sarimax",
+           "random_forest",
+           "xgboost",
+           "ensemble"
+          ]
+         },
+         "wape": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "rmsse": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "bias": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "coverage_80": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "coverage_95": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "n_series": {
+          "type": "integer"
+         },
+         "n_days": {
+          "type": "integer"
+         },
+         "cat_id": {
+          "type": "string",
+          "enum": [
+           "FOODS",
+           "HOBBIES",
+           "HOUSEHOLD"
+          ]
+         }
+        },
+        "required": [
+         "bias",
+         "cat_id",
+         "coverage_80",
+         "coverage_95",
+         "model",
+         "n_days",
+         "n_series",
+         "rmsse",
+         "wape"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "bootstrap_rmsse_diff": {
+       "type": "object",
+       "properties": {
+        "model": {
+         "type": "string",
+         "enum": [
+          "seasonal_naive",
+          "weekday_mean_4",
+          "sarimax",
+          "random_forest",
+          "xgboost",
+          "ensemble"
+         ]
+        },
+        "baseline": {
+         "type": "string",
+         "enum": [
+          "seasonal_naive",
+          "weekday_mean_4",
+          "sarimax",
+          "random_forest",
+          "xgboost",
+          "ensemble"
+         ]
+        },
+        "n_series": {
+         "type": "integer"
+        },
+        "mean_diff": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "ci_low": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "ci_high": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "share_resamples_below_0": {
+         "type": [
+          "number",
+          "null"
+         ]
+        }
+       },
+       "required": [
+        "baseline",
+        "ci_high",
+        "ci_low",
+        "mean_diff",
+        "model",
+        "n_series",
+        "share_resamples_below_0"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "required": [
+      "bootstrap_rmsse_diff",
+      "by_category",
+      "label",
+      "overall"
+     ],
+     "additionalProperties": false
+    },
+    "secondary": {
+     "type": "object",
+     "properties": {
+      "label": {
+       "type": "string"
+      },
+      "excluded_dates": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+       }
+      },
+      "reason": {
+       "type": "string"
+      },
+      "overall": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "model": {
+          "type": "string",
+          "enum": [
+           "seasonal_naive",
+           "weekday_mean_4",
+           "sarimax",
+           "random_forest",
+           "xgboost",
+           "ensemble"
+          ]
+         },
+         "wape": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "rmsse": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "bias": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "coverage_80": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "coverage_95": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "n_series": {
+          "type": "integer"
+         },
+         "n_days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "bias",
+         "coverage_80",
+         "coverage_95",
+         "model",
+         "n_days",
+         "n_series",
+         "rmsse",
+         "wape"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "by_category": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "model": {
+          "type": "string",
+          "enum": [
+           "seasonal_naive",
+           "weekday_mean_4",
+           "sarimax",
+           "random_forest",
+           "xgboost",
+           "ensemble"
+          ]
+         },
+         "wape": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "rmsse": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "bias": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "coverage_80": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "coverage_95": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "n_series": {
+          "type": "integer"
+         },
+         "n_days": {
+          "type": "integer"
+         },
+         "cat_id": {
+          "type": "string",
+          "enum": [
+           "FOODS",
+           "HOBBIES",
+           "HOUSEHOLD"
+          ]
+         }
+        },
+        "required": [
+         "bias",
+         "cat_id",
+         "coverage_80",
+         "coverage_95",
+         "model",
+         "n_days",
+         "n_series",
+         "rmsse",
+         "wape"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "bootstrap_rmsse_diff": {
+       "type": "object",
+       "properties": {
+        "model": {
+         "type": "string",
+         "enum": [
+          "seasonal_naive",
+          "weekday_mean_4",
+          "sarimax",
+          "random_forest",
+          "xgboost",
+          "ensemble"
+         ]
+        },
+        "baseline": {
+         "type": "string",
+         "enum": [
+          "seasonal_naive",
+          "weekday_mean_4",
+          "sarimax",
+          "random_forest",
+          "xgboost",
+          "ensemble"
+         ]
+        },
+        "n_series": {
+         "type": "integer"
+        },
+        "mean_diff": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "ci_low": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "ci_high": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "share_resamples_below_0": {
+         "type": [
+          "number",
+          "null"
+         ]
+        }
+       },
+       "required": [
+        "baseline",
+        "ci_high",
+        "ci_low",
+        "mean_diff",
+        "model",
+        "n_series",
+        "share_resamples_below_0"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "required": [
+      "bootstrap_rmsse_diff",
+      "by_category",
+      "excluded_dates",
+      "label",
+      "overall",
+      "reason"
+     ],
+     "additionalProperties": false
+    },
+    "stockouts": {
+     "type": "object",
+     "properties": {
+      "simulated": {
+       "const": true
+      },
+      "overall": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "model": {
+          "type": "string",
+          "enum": [
+           "seasonal_naive",
+           "weekday_mean_4",
+           "sarimax",
+           "random_forest",
+           "xgboost",
+           "ensemble"
+          ]
+         },
+         "products_ran_out": {
+          "type": "integer"
+         },
+         "n_products": {
+          "type": "integer"
+         },
+         "stockout_days": {
+          "type": "integer"
+         },
+         "fill_rate": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "days",
+         "fill_rate",
+         "model",
+         "n_products",
+         "products_ran_out",
+         "stockout_days"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "by_category": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "model": {
+          "type": "string",
+          "enum": [
+           "seasonal_naive",
+           "weekday_mean_4",
+           "sarimax",
+           "random_forest",
+           "xgboost",
+           "ensemble"
+          ]
+         },
+         "products_ran_out": {
+          "type": "integer"
+         },
+         "n_products": {
+          "type": "integer"
+         },
+         "stockout_days": {
+          "type": "integer"
+         },
+         "fill_rate": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "days": {
+          "type": "integer"
+         },
+         "cat_id": {
+          "type": "string",
+          "enum": [
+           "FOODS",
+           "HOBBIES",
+           "HOUSEHOLD"
+          ]
+         }
+        },
+        "required": [
+         "cat_id",
+         "days",
+         "fill_rate",
+         "model",
+         "n_products",
+         "products_ran_out",
+         "stockout_days"
+        ],
+        "additionalProperties": false
+       }
+      }
+     },
+     "required": [
+      "by_category",
+      "overall",
+      "simulated"
+     ],
+     "additionalProperties": false
+    },
+    "backtest_w4_6": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "model": {
+        "type": "string",
+        "enum": [
+         "seasonal_naive",
+         "weekday_mean_4",
+         "sarimax",
+         "random_forest",
+         "xgboost",
+         "ensemble"
+        ]
+       },
+       "wape": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "rmsse": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "bias": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "coverage_80": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "coverage_95": {
+        "type": [
+         "number",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "bias",
+       "coverage_80",
+       "coverage_95",
+       "model",
+       "rmsse",
+       "wape"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "notes": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "actuals_source",
+    "backtest_w4_6",
+    "data_version",
+    "n_products",
+    "notes",
+    "period",
+    "primary",
+    "provenance",
+    "schema_version",
+    "secondary",
+    "stockouts"
+   ],
+   "additionalProperties": false,
+   "description": "Phase 7: the published forecast scored against actual sales. Summary numbers only; no daily actual sales."
   }
  }
 }
