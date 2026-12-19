@@ -80,7 +80,7 @@ a session ending. Models, frozen rules and past results are not changed.
 
 ## GitHub
 
-Remote `origin`: https://github.com/sanchitgarg23/stock (HTTPS).
+Repository: https://github.com/sanchitgarg23/stocksense (renamed from `stock`).
 
 ## Audit follow-up (19 Dec 2026)
 

@@ -1,0 +1,17 @@
+# Phase 6 progress (launch)
+
+Branch `phase-6-launch`, fast-forwarded into `main` after each step and pushed.
+Models, frozen rules and past results are not changed.
+
+- [x] README test and Lighthouse lines from the logged run of 19 Dec 2026
+      (`docs/verification/`).
+- [ ] Repository renamed to `stocksense`: links updated. When this step ran,
+      GitHub still served the repository as `sanchitgarg23/stock` and
+      `sanchitgarg23/stocksense` returned 404, so the git remote stays on the
+      old address (GitHub redirects it after a rename). The site's base path
+      is `/stocksense`; the Pages build takes it from the repository name.
+- [ ] CI (GitHub Actions)
+- [ ] GitHub Pages deployment and live-site check
+- [ ] On-order marker and phone accuracy table
+- [ ] LICENSE, data note, repository description and topics, GIF
+- [ ] Interview pack (`docs/interview.md`)
