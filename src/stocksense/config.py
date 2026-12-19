@@ -338,6 +338,18 @@ class ExportConfig:
 
 
 @dataclass(frozen=True)
+class LiveCheckConfig:
+    """Phase 7: score the published forecast against the evaluation-period actuals."""
+
+    baseline_file: Path
+    baseline_sha256: str | None
+    frozen_tag: str
+    secondary_exclude_dates: tuple[str, ...]
+    web_file: str
+    outputs: dict[str, str]
+
+
+@dataclass(frozen=True)
 class Config:
     project: ProjectConfig
     paths: PathsConfig
@@ -354,6 +366,7 @@ class Config:
     shift_warning: ShiftWarningConfig
     inventory: InventoryConfig
     export: ExportConfig
+    live_check: LiveCheckConfig
 
 
 def _section(raw: dict[str, Any], key: str) -> dict[str, Any]:
@@ -958,6 +971,39 @@ def parse_config(raw: dict[str, Any], root: Path | None = None) -> Config:
         shift_warning=shift_warning,
         inventory=inventory,
         export=export,
+        live_check=_parse_live_check(_section(raw, "live_check"), root),
+    )
+
+
+def _parse_live_check(raw: dict[str, Any], root: Path | None) -> LiveCheckConfig:
+    where = "live_check"
+    _exact_keys(raw, ("baseline_file", "baseline_sha256", "frozen_tag", "secondary_exclude_dates", "web_file", "outputs"), where)
+    sha = raw["baseline_sha256"]
+    if sha is not None and (not isinstance(sha, str) or len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha)):
+        raise ConfigError(f"'{where}.baseline_sha256' must be null or 64 lowercase hex characters, got {sha!r}")
+    tag = raw["frozen_tag"]
+    if not isinstance(tag, str) or not tag or any(c.isspace() for c in tag):
+        raise ConfigError(f"'{where}.frozen_tag' must be a git tag name, got {tag!r}")
+    dates = _str_tuple(raw["secondary_exclude_dates"], f"{where}.secondary_exclude_dates")
+    for value in dates:
+        try:
+            import datetime as _dt
+
+            _dt.date.fromisoformat(value)
+        except ValueError as exc:
+            raise ConfigError(f"'{where}.secondary_exclude_dates' must hold YYYY-MM-DD dates, got {value!r}") from exc
+    web_file = raw["web_file"]
+    if not isinstance(web_file, str) or not web_file.endswith(".json") or "/" in web_file:
+        raise ConfigError(f"'{where}.web_file' must be a plain .json file name, got {web_file!r}")
+    outputs = _mapping(raw["outputs"], f"{where}.outputs")
+    _exact_keys(outputs, ("metrics", "report"), f"{where}.outputs")
+    return LiveCheckConfig(
+        baseline_file=_resolve(raw["baseline_file"], root, f"{where}.baseline_file"),
+        baseline_sha256=sha,
+        frozen_tag=tag,
+        secondary_exclude_dates=dates,
+        web_file=web_file,
+        outputs={k: str(v) for k, v in outputs.items()},
     )
 
 

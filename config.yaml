@@ -307,3 +307,24 @@ export:
   browser_lead_time_days: [1, 21]    # the browser may recalculate orders for any lead time in this range
   decimals: 3
   status_bound_level: 0.95           # "At risk": the runway under this cumulative demand bound is shorter than the lead time
+
+live_check:
+  # Phase 7: score the forecast published for 23 May - 19 Jun 2016 against the
+  # organizers' actuals (data.m5.actuals), once, with nothing tuned afterwards.
+  # XGBoost is scored exactly as published in export.dir. The weekday-mean-4
+  # baseline was never published, so `make live-baseline` computes it AFTER
+  # the actuals were downloaded, from sales up to the last sales date and the
+  # frozen Phase 3 and 4 settings only (it never reads the actuals), with the
+  # published starting stock. It is committed and tagged before scoring;
+  # `make live-check` refuses it unless its SHA-256 equals baseline_sha256 and
+  # it is byte-identical to the tagged version.
+  baseline_file: frozen/phase7_baseline.json        # tracked in git
+  baseline_sha256: a486b6eec2fe39840db468908d93ef2052ed6fdbe2c6d3596aabfe005c3382e4   # pinned before tagging
+  frozen_tag: phase7-baseline-frozen
+  # Secondary check only: 19 Jun 2016 is Father's Day (and the NBA Finals end)
+  # in the M5 calendar, the last forecast day.
+  secondary_exclude_dates: ["2016-06-19"]
+  web_file: live_check.json        # in export.dir: summary numbers only, no daily actual sales
+  outputs:                         # written to reports_dir
+    metrics: live_check_metrics.json
+    report: live_check_report.md
