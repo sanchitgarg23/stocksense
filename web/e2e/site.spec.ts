@@ -1,0 +1,204 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+// Expected values come from the exported JSON, never typed in.
+const data = (f: string) => JSON.parse(readFileSync(path.join(__dirname, "..", "public", "data", f), "utf8"));
+const overview = data("overview.json");
+const meta = data("metadata.json");
+const counts = overview.status_counts as Record<string, number>;
+const total = overview.series.length as number;
+
+const rows = (page: Page) => page.getByTestId("product-row");
+
+async function firstProduct(page: Page): Promise<{ id: string; order: string }> {
+  const row = rows(page).first();
+  return {
+    id: (await row.getByTestId("product-link").textContent())!.trim(),
+    order: (await row.getByTestId("order-qty").textContent())!.trim(),
+  };
+}
+
+test.describe("overview", () => {
+  test("summary counts only Critical and At risk as needing attention", async ({ page }) => {
+    await page.goto("./");
+    const attention = counts.critical + counts.at_risk;
+    await expect(page.getByTestId("summary")).toHaveText(
+      `${attention} of ${total} products need attention: ${counts.critical} critical and ${counts.at_risk} at risk.`,
+    );
+    await expect(rows(page)).toHaveCount(total);
+    await expect(page.getByTestId("demo-banner")).toContainText("Historical demo: data to 22 May 2016");
+  });
+
+  test("status filter, search and empty state", async ({ page }) => {
+    await page.goto("./");
+    await page.getByTestId("filter-status").selectOption("critical");
+    await expect(rows(page)).toHaveCount(counts.critical);
+    for (const s of await rows(page).evaluateAll((els) => els.map((e) => e.getAttribute("data-status")))) expect(s).toBe("critical");
+    await expect(page).toHaveURL(/status=critical/);
+
+    await page.getByTestId("filter-status").selectOption("");
+    await page.getByTestId("search").fill("foods_3");
+    const ids = await rows(page).getByTestId("product-link").allTextContents();
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) expect(id).toContain("FOODS_3");
+
+    await page.getByTestId("search").fill("NO_SUCH_ITEM");
+    await expect(page.getByTestId("empty-state")).toBeVisible();
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await expect(rows(page)).toHaveCount(total);
+  });
+
+  test("status is recalculated in the browser when the lead time changes", async ({ page }) => {
+    await page.goto("./");
+    const at7 = Number(await page.getByTestId("count-critical").textContent());
+    expect(at7).toBe(counts.critical);
+    await page.getByTestId("lead-time").selectOption("21");
+    await expect(page).toHaveURL(/lt=21/);
+    // The runway does not depend on the lead time, so a longer lead time can only add Critical products.
+    await expect.poll(async () => Number(await page.getByTestId("count-critical").textContent())).toBeGreaterThan(at7);
+  });
+
+  test("opening a product shows the same order as the list", async ({ page }) => {
+    await page.goto("./");
+    const { id, order } = await firstProduct(page);
+    await rows(page).first().getByTestId("product-link").click();
+    await expect(page).toHaveURL(new RegExp(`/product/${id}/`));
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(id);
+    await expect(page.getByTestId("order-headline")).toContainText(`Order ${order} units`);
+    await expect(page.getByTestId("reason")).toBeVisible();
+  });
+});
+
+test.describe("shared URLs", () => {
+  test("overview filters and sort come from the URL", async ({ page }) => {
+    await page.goto("./?status=at_risk&sort=order");
+    await expect(page.getByTestId("filter-status")).toHaveValue("at_risk");
+    await expect(page.getByTestId("sort")).toHaveValue("order");
+    await expect(rows(page)).toHaveCount(counts.at_risk);
+    const orders = (await rows(page).getByTestId("order-qty").allTextContents()).map((t) => Number(t.replace(/,/g, "")));
+    expect(orders).toEqual([...orders].sort((a, b) => b - a));
+  });
+
+  test("simulator inputs come from the URL", async ({ page }) => {
+    const id = overview.series[5].series_id as string;
+    await page.goto(`./simulator/?id=${id}&oh=500&lt=3&sl=0.9`);
+    await expect(page.getByTestId("sim-product")).toHaveValue(id);
+    await expect(page.getByTestId("sim-on-hand")).toHaveValue("500");
+    await expect(page.getByTestId("sim-lead-time-value")).toHaveText("3 days");
+    await expect(page.getByTestId("sim-sl-0.9")).toBeChecked();
+    await expect(page.getByTestId("order-headline")).toBeVisible();
+  });
+
+  test("unknown pages and products show the not-found page", async ({ page }) => {
+    for (const url of ["./no-such-page/", "./product/NOT_A_PRODUCT/"]) {
+      await page.goto(url);
+      await expect(page.getByRole("heading", { name: "This page does not exist" })).toBeVisible();
+    }
+  });
+});
+
+test.describe("simulator", () => {
+  test("changing inputs updates the order instantly; reset restores", async ({ page }) => {
+    await page.goto("./simulator/");
+    await expect(page.getByTestId("order-headline")).toBeVisible();
+    const before = await page.getByTestId("calc-order").textContent();
+
+    await page.getByTestId("sim-on-hand").fill("100000");
+    await expect(page.getByTestId("order-headline")).toHaveText("No order needed");
+    await expect(page.getByTestId("status")).toContainText("Healthy");
+    await expect(page).toHaveURL(/oh=100000/);
+
+    await page.getByTestId("sim-on-hand").fill("0");
+    await page.getByTestId("sim-lead-time").focus();
+    await page.keyboard.press("End");
+    await expect(page.getByTestId("sim-lead-time-value")).toHaveText(`${meta.policy.lead_time_range_days[1]} days`);
+    await expect(page.getByTestId("calculation")).toContainText(`${meta.policy.lead_time_range_days[1]} + ${meta.policy.review_period_days}`);
+
+    await page.getByTestId("sim-on-hand").fill("-5");
+    await expect(page.getByTestId("sim-invalid")).toBeVisible();
+
+    await page.getByTestId("sim-reset").click();
+    await expect(page.getByTestId("calc-order")).toHaveText(before!);
+    await expect(page).toHaveURL(/\/simulator\/$/);
+  });
+});
+
+test.describe("theme", () => {
+  test("switching theme applies and persists", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("./");
+    const html = page.locator("html");
+    await expect(html).toHaveAttribute("data-theme", "light");
+    await page.getByTestId("theme-toggle").click();
+    await expect(html).toHaveAttribute("data-theme", "dark");
+    const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    expect(bg).toBe("rgb(15, 21, 19)");
+    await page.reload();
+    await expect(html).toHaveAttribute("data-theme", "dark");
+  });
+});
+
+test.describe("mobile @mobile", () => {
+  test("menu opens, navigates and closes @mobile", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "mobile project only");
+    await page.goto("./");
+    const menu = page.getByTestId("menu-button");
+    await expect(menu).toBeVisible();
+    await expect(page.getByRole("link", { name: "Results" })).toBeHidden();
+    await menu.click();
+    await expect(menu).toHaveAttribute("aria-expanded", "true");
+    await page.getByRole("link", { name: "Results" }).click();
+    await expect(page).toHaveURL(/\/results\/$/);
+    await expect(page.getByTestId("menu-button")).toHaveAttribute("aria-expanded", "false");
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test("filters fold away on phones @mobile", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "mobile project only");
+    await page.goto("./");
+    await expect(page.getByTestId("filter-store")).toBeHidden();
+    await page.getByTestId("filters-toggle").click();
+    await page.getByTestId("filter-store").selectOption({ index: 1 });
+    await expect(page).toHaveURL(/store=/);
+    await expect(rows(page).first()).toBeVisible();
+  });
+});
+
+test.describe("keyboard and accessibility", () => {
+  test("skip link is the first stop and reaches the content", async ({ page }) => {
+    await page.goto("./");
+    await page.keyboard.press("Tab");
+    const skip = page.getByRole("link", { name: /skip to content/i });
+    await expect(skip).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/#main$/);
+  });
+
+  const pages = ["./", `./product/${overview.series[0].series_id}/`, "./simulator/", "./results/", "./method/", "./no-such-page/"];
+  for (const theme of ["light", "dark"] as const) {
+    for (const url of pages) {
+      test(`axe: no WCAG A/AA violations on ${url} (${theme})`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: theme });
+        await page.goto(url);
+        await page.waitForLoadState("networkidle");
+        const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+        const summary = result.violations.map((v) => `${v.id}: ${v.nodes.length} × ${v.nodes[0]?.target.join(" ")}`);
+        expect(summary).toEqual([]);
+      });
+    }
+  }
+
+  test("static build under the sub-path loads with no failed requests", async ({ page }) => {
+    const failed: string[] = [];
+    page.on("response", (r) => r.status() >= 400 && failed.push(`${r.status()} ${r.url()}`));
+    for (const url of ["./", "./simulator/", "./results/"]) {
+      await page.goto(url);
+      await page.waitForLoadState("networkidle");
+    }
+    expect(failed).toEqual([]);
+    expect(new URL(page.url()).pathname.startsWith("/stocksense/")).toBe(true);
+  });
+});

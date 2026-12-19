@@ -43,3 +43,7 @@ web/next-env.d.ts
 # Secrets
 .env
 .env.*
+
+# Browser test output
+web/test-results/
+web/playwright-report/

@@ -72,9 +72,9 @@ a session ending. Models, frozen rules and past results are not changed.
           if the data say so for every model.
       10-second check at 375 and 1440 px: the first screen shows what the
       site is, that HOBBIES_1_370_TX_1 comes first, and to order 51 units.
-- [ ] Browser tests (filtering, product, simulator, shared URLs, theme, mobile nav)
-- [ ] Accessibility checks (axe) and Lighthouse scores
-- [ ] Sub-path build check (/stocksense)
+- [x] Browser tests (`web/e2e/site.spec.ts`, Playwright on installed Chrome): filtering, status recalculation, opening a product, simulator, shared URLs, not-found, theme, mobile navigation and filters, skip link, sub-path loading. 25 pass.
+- [x] Accessibility: axe (WCAG 2.1 A/AA) on 6 pages x 2 themes, no violations. Lighthouse 13.9 (`web/scripts/lighthouse.mjs`, scores in `docs/lighthouse.json`): performance 95-100 mobile, 100 desktop; accessibility, best practices and SEO 100. Measured on a local server.
+- [x] Sub-path build check: built with `NEXT_PUBLIC_BASE_PATH=/stocksense`; tests run under that path with no failed requests.
 - [ ] `make web`, `make web-test`
 - [ ] Merge into main; push when a GitHub remote exists
 

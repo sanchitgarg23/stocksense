@@ -1,0 +1,116 @@
+{
+  "base": "http://localhost:4173/stocksense",
+  "lighthouse": "13.9.0",
+  "results": [
+    {
+      "page": "overview",
+      "formFactor": "mobile",
+      "performance": 95,
+      "accessibility": 100,
+      "best-practices": 100,
+      "seo": 100,
+      "lcp_ms": 2402,
+      "cls": 0,
+      "tbt_ms": 13
+    },
+    {
+      "page": "product",
+      "formFactor": "mobile",
+      "performance": 100,
+      "accessibility": 100,
+      "best-practices": 100,
+      "seo": 100,
+      "lcp_ms": 1052,
+      "cls": 0,
+      "tbt_ms": 38
+    },
+    {
+      "page": "simulator",
+      "formFactor": "mobile",
+      "performance": 100,
+      "accessibility": 100,
+      "best-practices": 100,
+      "seo": 100,
+      "lcp_ms": 901,
+      "cls": 0,
+      "tbt_ms": 6
+    },
+    {
+      "page": "results",
+      "formFactor": "mobile",
+      "performance": 100,
+      "accessibility": 100,
+      "best-practices": 100,
+      "seo": 100,
+      "lcp_ms": 1352,
+      "cls": 0,
+      "tbt_ms": 40
+    },
+    {
+      "page": "method",
+      "formFactor": "mobile",
+      "performance": 100,
+      "accessibility": 100,
+      "best-practices": 100,
+      "seo": 100,
+      "lcp_ms": 1051,
+      "cls": 0,
+      "tbt_ms": 6
+    },
+    {
+      "page": "overview",
+      "formFactor": "desktop",
+      "performance": 100,
+      "accessibility": 100,
+      "best-practices": 100,
+      "seo": 100,
+      "lcp_ms": 481,
+      "cls": 0,
+      "tbt_ms": 0
+    },
+    {
+      "page": "product",
+      "formFactor": "desktop",
+      "performance": 100,
+      "accessibility": 100,
+      "best-practices": 100,
+      "seo": 100,
+      "lcp_ms": 281,
+      "cls": 0,
+      "tbt_ms": 0
+    },
+    {
+      "page": "simulator",
+      "formFactor": "desktop",
+      "performance": 100,
+      "accessibility": 100,
+      "best-practices": 100,
+      "seo": 100,
+      "lcp_ms": 241,
+      "cls": 0,
+      "tbt_ms": 0
+    },
+    {
+      "page": "results",
+      "formFactor": "desktop",
+      "performance": 100,
+      "accessibility": 100,
+      "best-practices": 100,
+      "seo": 100,
+      "lcp_ms": 321,
+      "cls": 0,
+      "tbt_ms": 0
+    },
+    {
+      "page": "method",
+      "formFactor": "desktop",
+      "performance": 100,
+      "accessibility": 100,
+      "best-practices": 100,
+      "seo": 100,
+      "lcp_ms": 281,
+      "cls": 0,
+      "tbt_ms": 0
+    }
+  ]
+}
