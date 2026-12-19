@@ -84,7 +84,7 @@ export function OverviewClient({ meta, overview }: { meta: Metadata; overview: O
         <h1 id="summary" className="text-xl font-semibold tracking-tight" data-testid="summary">
           {attention === 0
             ? `None of the ${overview.series.length} products needs urgent attention.`
-            : `${attention} of ${overview.series.length} products need attention: ${counts.critical} critical and ${counts.at_risk} at risk.`}
+            : `${attention} of ${overview.series.length} products ${attention === 1 ? "needs" : "need"} attention: ${counts.critical} critical and ${counts.at_risk} at risk.`}
         </h1>
         <p className="mt-3 text-base text-ink-2">
           {first && first.rec.status !== "healthy" && (
