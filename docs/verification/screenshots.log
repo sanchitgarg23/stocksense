@@ -1,6 +1,6 @@
 # command: bash -c cd web && node scripts/screenshots.mjs ../docs/screenshots http://localhost:4173/stocksense
-# commit:  b0047cd
-# started: 2026-12-19 11:47:21 IST
+# commit:  a49e1f4
+# started: 2026-12-19 12:02:40 IST
 
 ../docs/screenshots/overview-375-light.jpg
 ../docs/screenshots/product-375-light.jpg
@@ -39,4 +39,4 @@
 ../docs/screenshots/method-1440-dark.jpg
 ../docs/screenshots/not-found-1440-dark.jpg
 
-# finished: 2026-12-19 11:47:47 IST, exit code 0
+# finished: 2026-12-19 12:03:05 IST, exit code 0

@@ -1,51 +1,22 @@
 # command: make web WEB_BASE_PATH=/stocksense
-# commit:  b0047cd
-# started: 2026-12-19 11:46:04 IST
+# commit:  a49e1f4
+# started: 2026-12-19 12:01:32 IST
 
-cd web && npm ci
-npm warn EBADENGINE Unsupported engine {
-npm warn EBADENGINE   package: '@puppeteer/browsers@3.3.3',
-npm warn EBADENGINE   required: { node: '>=22.12.0' },
-npm warn EBADENGINE   current: { node: 'v20.20.1', npm: '10.8.2' }
-npm warn EBADENGINE }
-npm warn EBADENGINE Unsupported engine {
-npm warn EBADENGINE   package: 'lighthouse@13.9.0',
-npm warn EBADENGINE   required: { node: '>=22.19' },
-npm warn EBADENGINE   current: { node: 'v20.20.1', npm: '10.8.2' }
-npm warn EBADENGINE }
-npm warn EBADENGINE Unsupported engine {
-npm warn EBADENGINE   package: 'puppeteer-core@26.3.0',
-npm warn EBADENGINE   required: { node: '>=22.12.0' },
-npm warn EBADENGINE   current: { node: 'v20.20.1', npm: '10.8.2' }
-npm warn EBADENGINE }
-npm warn EBADENGINE Unsupported engine {
-npm warn EBADENGINE   package: 'speedline-core@1.5.0',
-npm warn EBADENGINE   required: { node: '>=22' },
-npm warn EBADENGINE   current: { node: 'v20.20.1', npm: '10.8.2' }
-npm warn EBADENGINE }
-
-added 166 packages, and audited 173 packages in 6s
-
-30 packages are looking for funding
-  run `npm fund` for details
-
-found 0 vulnerabilities
-touch web/node_modules
 cd web && npx tsc --noEmit
 cd web && NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_BASE_PATH=/stocksense npx next build
 ▲ Next.js 16.5.3 (Turbopack)
-✓ Running next.config.ts took 745ms
+✓ Running next.config.ts took 58ms
 
   Creating an optimized production build ...
-✓ Compiled successfully in 502ms
+✓ Compiled successfully in 397ms
   Running TypeScript ...
-  Finished TypeScript in 1111ms ...
+  Finished TypeScript in 868ms ...
   Collecting page data using 9 workers ...
   Generating static pages using 9 workers (0/97) ...
   Generating static pages using 9 workers (24/97) 
   Generating static pages using 9 workers (48/97) 
   Generating static pages using 9 workers (72/97) 
-✓ Generating static pages using 9 workers (97/97) in 579ms
+✓ Generating static pages using 9 workers (97/97) in 668ms
   Finalizing page optimization ...
 
 Route (app)
@@ -66,4 +37,4 @@ Route (app)
 ●  (SSG)     prerendered as static HTML (uses generateStaticParams)
 
 
-# finished: 2026-12-19 11:46:15 IST, exit code 0
+# finished: 2026-12-19 12:01:37 IST, exit code 0

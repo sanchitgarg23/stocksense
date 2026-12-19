@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/sanchitgarg23/stocksense/actions/workflows/ci.yml/badge.svg)](https://github.com/sanchitgarg23/stocksense/actions/workflows/ci.yml)
 
+**Live site: https://sanchitgarg23.github.io/stocksense/**
+
 Forecasts 28 days of daily demand for 90 Walmart products and turns the
 forecasts into weekly reorder recommendations: how much to order, how long
 stock will last, and which products need attention first.
@@ -165,16 +167,19 @@ from its tagged version. `make help` lists every target.
 **CI** ([workflow](.github/workflows/ci.yml)) runs on every push: ruff lint
 and the Python tests on synthetic M5-shaped fixtures (it fails if any real data
 file is present), then the web type check, unit tests, static build and
-Playwright browser tests. Lighthouse runs locally only.
+Playwright browser tests. Lighthouse runs locally only. A second workflow
+([pages.yml](.github/workflows/pages.yml)) builds the site from `main` with the
+committed JSON in `web/public/data` and deploys it to GitHub Pages; CI never
+reruns the pipeline or touches the M5 data.
 
-**Checks, run on 19 Dec 2026 at commit b0047cd** with `make checks`. Each
+**Checks, run on 19 Dec 2026 (11:59–12:03 IST) at commit a49e1f4** with `make checks`. Each
 check's full output is in [docs/verification](docs/verification):
 
 | Check | Result |
 |---|---|
 | Python tests (`pytest`) | 321 passed |
 | Web unit tests (`bun test`) | 27 passed |
-| Browser tests (Playwright, Chrome) | 25 passed, 2 skipped (phone-only tests in the desktop run) |
+| Browser tests (Playwright, Chrome) | 27 passed, 3 skipped (phone-only tests in the desktop run) |
 | Accessibility (axe, WCAG 2.1 A/AA, inside the browser tests) | no violations on 6 pages, light and dark |
 | Static build under `/stocksense` | 97 pages, no errors |
 
@@ -184,7 +189,7 @@ local static server, not the live site):
 | Page | Performance, mobile | Performance, desktop | Accessibility | Best practices | SEO |
 |---|---:|---:|---:|---:|---:|
 | Overview | 95 | 100 | 100 | 100 | 100 |
-| Product | 99 | 100 | 100 | 100 | 100 |
+| Product | 100 | 100 | 100 | 100 | 100 |
 | Simulator | 100 | 100 | 100 | 100 | 100 |
 | Results | 99 | 100 | 100 | 100 | 100 |
 | Method | 100 | 100 | 100 | 100 | 100 |
