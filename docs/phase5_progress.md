@@ -81,3 +81,15 @@ a session ending. Models, frozen rules and past results are not changed.
 ## GitHub
 
 Remote `origin`: https://github.com/sanchitgarg23/stock (HTTPS).
+
+## Audit follow-up (19 Dec 2026)
+
+- [x] Regression test for the Results build hang. The chart-label spacing
+      loop ran forever when two labels sat at a pixel y where
+      `(y + 15) - y < 15` in floating point. Fixed earlier with a bounded loop
+      but with no test. The helpers now live in `web/src/lib/chartLayout.ts`;
+      `chartLayout.test.ts` uses an input proven to spin the old loop
+      (pixel y = 59.29071365638183), plus the exported trade-off data at
+      desktop and phone sizes.
+- [ ] Rerun every check with saved logs (`docs/verification/`).
+- [ ] README test and Lighthouse figures from those logs, with the date.
