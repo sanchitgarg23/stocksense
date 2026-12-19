@@ -1,0 +1,182 @@
+# StockSense
+
+Forecasts 28 days of daily demand for 90 Walmart products and turns the
+forecasts into weekly reorder recommendations: how much to order, how long
+stock will last, and which products need attention first.
+
+**Historical demo: data to 22 May 2016.** Built on the public M5 dataset.
+Stock, orders and costs are simulated, because M5 has no inventory records.
+
+![Overview: 15 of 90 products need attention, ranked list with stock runways](docs/screenshots/overview-1440-light.jpg)
+
+## What it does
+
+- **Forecasts** daily unit sales for the next 28 days with XGBoost, chosen from
+  six models (two simple baselines, SARIMAX, Random Forest, XGBoost and an
+  equal-weight ensemble), with 80% and 95% ranges from past forecast errors.
+- **Recommends orders** with a periodic-review policy: orders every 7 days,
+  arriving after the lead time, topped up to the forecast for those days plus
+  a safety margin sized for the chosen service level.
+- **Ranks products** as Critical, At risk, Order or Healthy, and shows each
+  one's *stock runway*: how many days the stock lasts, and when an order placed
+  now would arrive.
+
+At the defaults (7-day lead time, 95% service level): **2 Critical, 13 At
+risk, 71 Order, 4 Healthy.** "15 of 90 products need attention" counts only
+Critical and At risk; the rest is routine weekly ordering.
+
+The website has five pages: the ranked Overview, a page per product (order
+reasoning in plain English, forecast chart, past accuracy), a Simulator to
+change stock, lead time (1–21 days) and service level, Results and Method.
+
+## Results
+
+All results below are from the final test windows 4–6 (29 Feb to 22 May 2016),
+scored once after the model choice and every inventory rule had been frozen
+and tagged in git.
+
+**Inventory replay.** Each model ordered weekly for 84 days against actual
+sales, from the same simulated starting stock (7-day lead time, 95% service
+level, unmet demand lost):
+
+| | Average stock (units) | Fill rate | Stockout days | Total cost |
+|---|---:|---:|---:|---:|
+| **XGBoost** (selected) | **10,502** | **99.4%** | **60** | **$1,226** |
+| Weekday-mean-4 (best baseline) | 12,376 | 99.4% | 67 | $1,376 |
+
+XGBoost's orders held **15% less stock at the same fill rate.** Costs are
+simulated: holding stock costs 25% of its price per year, and a lost sale costs
+30% of its price.
+
+Three results limit that headline:
+
+- **Costlier lost sales shrink the gap.** XGBoost saves money mainly by holding
+  less stock, so it loses more sales ($221 of lost-sale cost against $148). Its
+  saving per product falls from $2.07 when a lost sale costs 15% of the price,
+  to $1.67 at 30%, to $1.13 at 50%.
+- **At 50%, the result is unclear.** The 95% bootstrap interval for the cost
+  difference per product is −$3.07 to +$1.00, which includes zero.
+- **The ensemble was slightly more accurate** on the final windows. XGBoost was
+  chosen on windows 1–3, where the two tied on RMSSE (0.674 and 0.673) and
+  XGBoost had the lower WAPE (47.3% against 48.0%). The choice stayed frozen.
+
+**Forecast accuracy, windows 4–6** (lower is better; bias is forecast total
+minus sales, as a share of sales):
+
+| Model | WAPE | RMSSE | Bias |
+|---|---:|---:|---:|
+| Seasonal naive | 50.5% | 0.823 | −0.3% |
+| Weekday-mean-4 (baseline) | 42.6% | 0.692 | −0.2% |
+| SARIMAX | 42.2% | 0.666 | +3.0% |
+| Random Forest | 41.0% | 0.654 | +3.0% |
+| **XGBoost (selected)** | **40.9%** | **0.652** | **+0.9%** |
+| Ensemble | 40.4% | 0.646 | +2.3% |
+
+Per product, XGBoost's RMSSE averaged 0.040 below the baseline's (95%
+bootstrap interval −0.051 to −0.029, over 90 products). Its 80% and 95% daily ranges, set on windows 1–3
+and not adjusted, held on 80.2% and 96.2% of days.
+
+**A 95% service level is not a 95% fill rate.** The service level is the chance
+that stock covers *all* demand until the next delivery; the fill rate is the
+share of units sold. A shortfall usually touches a few units on a few days, so
+fill rates were near 99%.
+
+**An experiment that did not work.** A demand-shift warning flagged products
+whose last 28 days differed sharply from the 91 before. On windows 1–3,
+flagged XGBoost forecasts had 1.28 times the error of unflagged ones
+(interval 1.04–1.55). On windows 4–6 the ratio was 1.01 (0.82–1.22): no real
+difference. The warning never changes a forecast or an order.
+
+## How it avoids fooling itself
+
+- **Locked backtest.** Six back-to-back 28-day windows end on the last sales
+  date. Windows 1–3 (7 Dec 2015 to 28 Feb 2016) were used for every choice;
+  windows 4–6 only for the final report. Each model is refitted at the start of
+  a window on data up to the day before.
+- **Two freezes.** The model choice is frozen in `frozen/phase3_selection.json`
+  (tag `phase3-frozen`); forecast ranges and every inventory setting in
+  `frozen/phase4_rules.json` (tag `phase4-frozen`). The pipeline refuses to
+  run if a file, tag or matching setting changes.
+- **No data leakage.** One model per horizon bucket (days 1–7, 8–14, 15–21,
+  22–28), and every sales lag is at least the bucket's last day; the config
+  loader rejects anything shorter. `make features` and `make baseline` replace
+  all sales after each forecast date with random values and check that no
+  feature or forecast changes; a deliberately leaky lag-1 feature must be
+  caught. Products were chosen only on sales before window 1.
+- **Every number comes from a run.** The website reads only the JSON the
+  pipeline exports; nothing on it is typed in. Python and the browser share 18
+  hand-computed reorder cases, so both compute the same orders.
+
+The window 4–6 results are not untouched: the baseline's results on them were
+seen during development, and model accuracy on them was seen before the
+inventory rules were frozen. Details: [docs/modelling.md](docs/modelling.md),
+[docs/inventory.md](docs/inventory.md).
+
+## Limitations
+
+- **Sales are not demand.** When a shelf was empty, the lost demand is
+  invisible, so forecasts and the simulation both understate it.
+- **Stock is simulated** from one starting point; there is no real inventory
+  data for these products.
+- **No holiday season was tested:** the final windows run from late February
+  to May.
+- **Only fast sellers.** The 90 products are the 10 best sellers in each
+  category (FOODS, HOBBIES, HOUSEHOLD) at three stores (CA_1, TX_1, WI_1).
+  Results say nothing about slow, intermittent products.
+- **Intervals may be too narrow.** The bootstraps treat products as independent,
+  but products in one store share shocks.
+
+## Run it
+
+Needs Python 3.11, Node 20, [bun](https://bun.sh) and Google Chrome (for the
+browser tests and Lighthouse).
+
+```bash
+make setup        # .venv with Python dependencies
+make test         # Python test suite
+make web          # build the static site for /stocksense
+make web-serve    # http://localhost:4173/stocksense/
+make web-test     # web unit tests, browser tests and accessibility checks
+```
+
+The exported JSON is committed, so the website builds without the data. To
+rerun the pipeline from the raw data:
+
+```bash
+make all-data     # download M5 from Zenodo (MD5-checked), build and check the panel
+make features     # feature tables + leakage checks
+make baseline     # seasonal-naive baseline on all six windows
+make train        # tune on windows 1-3, select, write frozen/phase3_selection.json
+make compare      # every frozen model on all six windows
+make calibrate    # windows 1-3 forecast errors -> frozen/phase4_rules.json
+make inventory    # windows 4-6 coverage, shift warning, stock simulation
+make export       # refit on all data, write web/public/data/*.json
+```
+
+`compare`, `inventory` and `export` refuse to run if a frozen file differs
+from its tagged version. `make help` lists every target.
+
+**Checks at the last run:** 321 Python tests and 21 web unit tests pass, along
+with 25 browser tests, which include axe (WCAG 2.1 A/AA) on six pages in light
+and dark mode with no violations. Lighthouse scores 95–100 for performance and
+100 for accessibility on every page, mobile and desktop
+([docs/lighthouse.json](docs/lighthouse.json), measured on a local server).
+
+## Layout
+
+```
+config.yaml            every setting (horizons, lags, windows, hyperparameters, service levels)
+src/stocksense/        data, features, models, evaluation, inventory, export
+tests/                 pytest suite
+frozen/                Phase 3 selection and Phase 4 rules (tagged)
+docs/                  data, modelling and inventory write-ups; screenshots
+web/                   Next.js static site (TypeScript, Tailwind, Recharts)
+```
+
+## Data
+
+[M5 Forecasting – Accuracy](https://zenodo.org/records/12636070) (Walmart unit
+sales), the Kaggle M5 competition files mirrored on Zenodo
+(doi:10.5281/zenodo.12636070, CC-BY-4.0 as listed by the uploader). Products
+are shown by their M5 IDs; M5 publishes no product names. Raw data is not
+included in this repository.
