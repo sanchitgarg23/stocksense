@@ -9,7 +9,7 @@ WEB_BASE_PATH ?= /stocksense
 WEB_PORT ?= 4173
 
 .DEFAULT_GOAL := help
-.PHONY: help setup test test-web web web-test web-serve web-lighthouse web-screenshots check-config download data check-data verify-data eda all-data features baseline train compare compare-report calibrate inventory export clean clean-outputs
+.PHONY: help setup test test-web checks web web-test web-serve web-lighthouse web-screenshots check-config download data check-data verify-data eda all-data features baseline train compare compare-report calibrate inventory export clean clean-outputs
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -92,6 +92,9 @@ web-serve: ## Serve web/out at http://localhost:$(WEB_PORT)$(WEB_BASE_PATH)/ (ru
 
 web-lighthouse: ## Lighthouse scores for every page (needs make web-serve running)
 	cd web && node scripts/lighthouse.mjs http://localhost:$(WEB_PORT)$(WEB_BASE_PATH) ../docs/lighthouse.json
+
+checks: ## Run every check (Python, web build, unit, browser, Lighthouse, screenshots) with logs in docs/verification
+	scripts/run_checks.sh
 
 web-screenshots: ## Screenshots of every page at 375/768/1440 px, light and dark (needs make web-serve running)
 	cd web && node scripts/screenshots.mjs ../docs/screenshots http://localhost:$(WEB_PORT)$(WEB_BASE_PATH)
