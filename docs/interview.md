@@ -110,12 +110,19 @@ ten. On those windows, flagged XGBoost forecasts had 1.28 times the error of
 unflagged ones (95% interval 1.04–1.55). On windows 4–6 it fired 7.3% of the
 time and the ratio was 1.01 (0.82–1.22): no difference.
 
-My reading: the threshold and the evidence came from the same windows, which
-include Christmas and New Year, when level shifts and large errors go
-together. In spring, shifts were milder, and the models already react to
-recent levels through their 28-day rolling features. The rule never changed a
-forecast or an order, so its failure cost nothing. The site reports it as a
-failed experiment rather than hiding it.
+The measured result ends there. Why it failed is not tested; what follows is
+a hypothesis.
+
+**Untested hypothesis:** the threshold and the evidence came from the same
+windows, which include Christmas and New Year, when level shifts and large
+errors go together. In spring, shifts were milder, and the models already
+react to recent levels through their 28-day rolling features. Testing it
+would need more seasons or a check on windows 2–3 without the holidays; I
+have not run either, so in an interview I present it as a guess, not a
+finding.
+
+The rule never changed a forecast or an order, so its failure cost nothing.
+The site reports it as a failed experiment rather than hiding it.
 
 ### 8. Why is the cost win unclear at a 50% lost-sale cost?
 

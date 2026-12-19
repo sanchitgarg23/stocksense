@@ -35,7 +35,7 @@ run web-unit-tests bash -c "cd web && bun test src"
 run browser-tests bash -c "cd web && WEB_BASE_PATH=$BASE_PATH npx playwright test"
 
 # Lighthouse and screenshots need the built site served.
-(cd web && node scripts/serve.mjs --base "$BASE_PATH" --port "$PORT") > "$OUT/serve.tmp" 2>&1 &
+(cd web && exec node scripts/serve.mjs --base "$BASE_PATH" --port "$PORT") > "$OUT/serve.tmp" 2>&1 &  # exec: $! is the server itself, so the trap stops it
 server=$!
 trap 'kill $server 2>/dev/null; rm -f "$OUT/serve.tmp"' EXIT
 for _ in $(seq 1 50); do curl -sf "http://localhost:$PORT$BASE_PATH/" > /dev/null && break; sleep 0.2; done

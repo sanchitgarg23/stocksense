@@ -11,10 +11,11 @@ stock will last, and which products need attention first.
 **Historical demo: data to 22 May 2016.** Built on the public M5 dataset.
 Stock, orders and costs are simulated, because M5 has no inventory records.
 
-![Overview, then a product's order and forecast, then the Simulator](docs/flow.gif)
+[![The Overview: 15 of 90 products need attention, ranked by urgency](docs/overview-still.jpg)](docs/flow.gif)
 
-*30 seconds: the ranked Overview, a product's order and its reasoning, and the
-Simulator changing stock, lead time and service level.* More screenshots, every
+*Click the image for a 30-second walkthrough (GIF, 3.9 MB): the ranked
+Overview, a product's order and its reasoning, and the Simulator changing
+stock, lead time and service level.* More screenshots, every
 page at 375, 768 and 1440 px in light and dark mode: [docs/screenshots](docs/screenshots).
 
 ## What it does
