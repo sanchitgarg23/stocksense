@@ -9,7 +9,11 @@ stock will last, and which products need attention first.
 **Historical demo: data to 22 May 2016.** Built on the public M5 dataset.
 Stock, orders and costs are simulated, because M5 has no inventory records.
 
-![Overview: 15 of 90 products need attention, ranked list with stock runways](docs/screenshots/overview-1440-light.jpg)
+![Overview, then a product's order and forecast, then the Simulator](docs/flow.gif)
+
+*30 seconds: the ranked Overview, a product's order and its reasoning, and the
+Simulator changing stock, lead time and service level.* More screenshots, every
+page at 375, 768 and 1440 px in light and dark mode: [docs/screenshots](docs/screenshots).
 
 ## What it does
 
@@ -198,10 +202,19 @@ docs/                  data, modelling and inventory write-ups; screenshots
 web/                   Next.js static site (TypeScript, Tailwind, Recharts)
 ```
 
-## Data
+## Data and licences
 
-[M5 Forecasting – Accuracy](https://zenodo.org/records/12636070) (Walmart unit
-sales), the Kaggle M5 competition files mirrored on Zenodo
-(doi:10.5281/zenodo.12636070, CC-BY-4.0 as listed by the uploader). Products
-are shown by their M5 IDs; M5 publishes no product names. Raw data is not
-included in this repository.
+**Code:** MIT ([LICENSE](LICENSE)).
+
+**Data:** [M5 Forecasting – Accuracy](https://www.kaggle.com/competitions/m5-forecasting-accuracy)
+(Walmart unit sales). The M5 data is subject to the rules of that Kaggle
+competition, not to this repository's licence. The raw M5 files are **not
+included**: `make download` fetches them from a Zenodo mirror
+(doi:10.5281/zenodo.12636070, which lists CC-BY-4.0, as stated by its
+uploader), and you use them under Kaggle's terms.
+
+The website's JSON in `web/public/data` does include values derived from M5,
+which the static site needs: for each of the 90 products, the last 56 days of
+daily unit sales, its current price, and the names and dates of calendar
+events, alongside the model's forecasts and the simulated stock. Products are
+shown by their M5 IDs; M5 publishes no product names.
