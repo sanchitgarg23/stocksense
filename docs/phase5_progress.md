@@ -76,10 +76,8 @@ a session ending. Models, frozen rules and past results are not changed.
 - [x] Accessibility: axe (WCAG 2.1 A/AA) on 6 pages x 2 themes, no violations. Lighthouse 13.9 (`web/scripts/lighthouse.mjs`, scores in `docs/lighthouse.json`): performance 95-100 mobile, 100 desktop; accessibility, best practices and SEO 100. Measured on a local server.
 - [x] Sub-path build check: built with `NEXT_PUBLIC_BASE_PATH=/stocksense`; tests run under that path with no failed requests.
 - [x] `make web`, `make web-test` (also web-serve, web-lighthouse, web-screenshots); final screenshots in `docs/screenshots`
-- [x] Merged into main (fast-forward). Not pushed: no GitHub remote exists yet.
+- [x] Merged into main (fast-forward) and pushed to GitHub with phase-5-web and the phase3-frozen and phase4-frozen tags.
 
 ## GitHub
 
-No remote is configured, and this machine has no GitHub sign-in (no SSH key
-accepted, no `gh`). Pushing needs the owner to create the repository and sign
-in.
+Remote `origin`: https://github.com/sanchitgarg23/stock (HTTPS).
