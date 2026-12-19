@@ -4,9 +4,12 @@ PYTHON_BOOTSTRAP ?= python3.11
 VENV := .venv
 PY := $(VENV)/bin/python
 PIP := $(VENV)/bin/pip
+# The static site is built for this sub-path (empty for a site at the domain root).
+WEB_BASE_PATH ?= /stocksense
+WEB_PORT ?= 4173
 
 .DEFAULT_GOAL := help
-.PHONY: help setup test test-web check-config download data check-data verify-data eda all-data features baseline train compare compare-report calibrate inventory export clean clean-outputs
+.PHONY: help setup test test-web web web-test web-serve web-lighthouse web-screenshots check-config download data check-data verify-data eda all-data features baseline train compare compare-report calibrate inventory export clean clean-outputs
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -71,6 +74,27 @@ export: ## Refit the selected model on all data, forecast 28 days, write web/pub
 
 test-web: ## Run the browser formula tests (needs bun)
 	bun test web/src
+
+web/node_modules: web/package-lock.json
+	cd web && npm ci
+	touch web/node_modules
+
+web: web/node_modules ## Build the static site into web/out for WEB_BASE_PATH (default /stocksense)
+	cd web && npx tsc --noEmit
+	cd web && NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_BASE_PATH=$(WEB_BASE_PATH) npx next build
+
+web-test: web ## Build, then run web unit tests (bun) and browser tests with axe (Playwright, installed Chrome)
+	cd web && bun test src
+	cd web && WEB_BASE_PATH=$(WEB_BASE_PATH) npx playwright test
+
+web-serve: ## Serve web/out at http://localhost:$(WEB_PORT)$(WEB_BASE_PATH)/ (run make web first)
+	cd web && node scripts/serve.mjs --base $(WEB_BASE_PATH) --port $(WEB_PORT)
+
+web-lighthouse: ## Lighthouse scores for every page (needs make web-serve running)
+	cd web && node scripts/lighthouse.mjs http://localhost:$(WEB_PORT)$(WEB_BASE_PATH) ../docs/lighthouse.json
+
+web-screenshots: ## Screenshots of every page at 375/768/1440 px, light and dark (needs make web-serve running)
+	cd web && node scripts/screenshots.mjs ../docs/screenshots http://localhost:$(WEB_PORT)$(WEB_BASE_PATH)
 
 clean: ## Remove caches and build files
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +

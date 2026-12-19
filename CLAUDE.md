@@ -114,7 +114,14 @@ artifacts/{models,reports}/     run outputs (git-ignored)
 notebooks/              exploration only
 web/                    Next.js static site; reads web/public/data/*.json
   public/data/schema.json   JSON schema for the exported files
+  src/app/                  pages: overview, product/[id], simulator, results, method, not-found
+  src/components/           runway, charts, tables, controls (status colours only for status)
   src/lib/                  types.ts, reorder.ts (browser formulas), reorder_cases.json (shared cases)
+  e2e/                      Playwright browser tests + axe checks
+  scripts/                  serve.mjs (static server with sub-path), screenshots.mjs, lighthouse.mjs
+docs/phase5_progress.md     Phase 5 done/left list and design-review findings
+docs/screenshots/           every page at 375/768/1440 px, light and dark
+docs/lighthouse.json        last measured Lighthouse scores
 ```
 
 ## Commands
@@ -137,4 +144,8 @@ web/                    Next.js static site; reads web/public/data/*.json
 - `make inventory` — after the phase4-frozen tag: windows 4-6 coverage, shift warning, simulation
 - `make export` — refit the selected model on all data, write web/public/data/*.json
 - `make test-web` — browser formula tests (bun)
+- `make web` — build the static site into web/out for `WEB_BASE_PATH` (default /stocksense)
+- `make web-test` — build, then bun unit tests and Playwright browser + axe tests
+- `make web-serve` — serve web/out at http://localhost:4173/stocksense/
+- `make web-lighthouse`, `make web-screenshots` — with web-serve running
 - `make help` — list all targets

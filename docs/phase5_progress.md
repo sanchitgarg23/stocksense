@@ -75,7 +75,7 @@ a session ending. Models, frozen rules and past results are not changed.
 - [x] Browser tests (`web/e2e/site.spec.ts`, Playwright on installed Chrome): filtering, status recalculation, opening a product, simulator, shared URLs, not-found, theme, mobile navigation and filters, skip link, sub-path loading. 25 pass.
 - [x] Accessibility: axe (WCAG 2.1 A/AA) on 6 pages x 2 themes, no violations. Lighthouse 13.9 (`web/scripts/lighthouse.mjs`, scores in `docs/lighthouse.json`): performance 95-100 mobile, 100 desktop; accessibility, best practices and SEO 100. Measured on a local server.
 - [x] Sub-path build check: built with `NEXT_PUBLIC_BASE_PATH=/stocksense`; tests run under that path with no failed requests.
-- [ ] `make web`, `make web-test`
+- [x] `make web`, `make web-test` (also web-serve, web-lighthouse, web-screenshots); final screenshots in `docs/screenshots`
 - [ ] Merge into main; push when a GitHub remote exists
 
 ## GitHub

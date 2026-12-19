@@ -37,8 +37,8 @@ for (const theme of themes) {
       await page.goto(base + url, { waitUntil: "networkidle" });
       await page.evaluate(() => document.fonts.ready);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      const file = path.join(out, `${name}-${width}-${theme}.png`);
-      await page.screenshot({ path: file, fullPage: true });
+      const file = path.join(out, `${name}-${width}-${theme}.jpg`);
+      await page.screenshot({ path: file, fullPage: true, type: "jpeg", quality: 80 });
       console.log(`${file}${overflow > 0 ? `  SIDEWAYS SCROLL ${overflow}px` : ""}`);
     }
     await ctx.close();
