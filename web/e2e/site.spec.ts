@@ -146,10 +146,10 @@ test.describe("mobile @mobile", () => {
     await page.goto("./");
     const menu = page.getByTestId("menu-button");
     await expect(menu).toBeVisible();
-    await expect(page.getByRole("link", { name: "Results" })).toBeHidden();
+    await expect(page.getByRole("link", { name: "Results", exact: true })).toBeHidden();
     await menu.click();
     await expect(menu).toHaveAttribute("aria-expanded", "true");
-    await page.getByRole("link", { name: "Results" }).click();
+    await page.getByRole("link", { name: "Results", exact: true }).click();
     await expect(page).toHaveURL(/\/results\/$/);
     await expect(page.getByTestId("menu-button")).toHaveAttribute("aria-expanded", "false");
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
