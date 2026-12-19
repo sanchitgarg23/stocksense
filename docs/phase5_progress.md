@@ -26,7 +26,7 @@ a session ending. Models, frozen rules and past results are not changed.
 
 - [x] Simulator page (inputs in the URL, loading/error/missing states, calculation table, reset)
 - [x] Results page (stock and fill rate first; three equal caveats; trade-off, lead time, accuracy, coverage, cost sensitivity)
-- [ ] Method page
+- [x] Method page (data, backtest timeline, freezes, order and status rules, assumptions, limitations, shift-warning experiment)
 - [ ] Screenshots: every page at 375, 768, 1440 px, light and dark
 - [ ] Design review round 1 (10 worst problems, incl. overlapping runway header)
 - [ ] Design review round 2
