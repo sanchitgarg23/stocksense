@@ -14,7 +14,7 @@ import yaml
 
 from conftest import synthetic_config
 from stocksense.config import Config, ConfigError, parse_config
-from stocksense.data.download import DownloadError, download_with_retries, ensure_raw_data, fetch_url
+from stocksense.data.download import DownloadError, download_with_retries, ensure_actuals, ensure_raw_data, fetch_url
 
 WANTED = ("sales_train_evaluation.csv", "calendar.csv", "sell_prices.csv")
 REPO_CONFIG = Path(__file__).resolve().parents[1] / "config.yaml"
@@ -176,3 +176,86 @@ def test_repo_download_config_matches_spec(raw_cfg: dict[str, Any]) -> None:
     assert d.md5 == "86f57416a314197f40a17cc6fc60cbb4"
     assert d.retries == 3
     assert d.extract == WANTED
+
+
+# --- Evaluation-period actuals: pinned size and SHA-256 -------------------------------------
+
+def _actuals_source(tmp_path: Path, body: bytes = b"item_id,dept_id\nA,B\n") -> tuple[Path, str, int]:
+    src = tmp_path / "actuals_source.csv"
+    src.write_bytes(body)
+    return src, hashlib.sha256(body).hexdigest(), len(body)
+
+
+def _actuals_config(tmp_path: Path, sha: str, size: int) -> Config:
+    return synthetic_config(
+        tmp_path / "project",
+        **{
+            "data.m5.actuals.url": "https://example.invalid/actuals.csv",
+            "data.m5.actuals.sha256": sha,
+            "data.m5.actuals.size_bytes": size,
+            "data.m5.download.retry_wait_seconds": 0,
+        },
+    )
+
+
+def test_actuals_downloaded_and_verified(tmp_path: Path) -> None:
+    src, sha, size = _actuals_source(tmp_path)
+    cfg = _actuals_config(tmp_path, sha, size)
+    assert ensure_actuals(cfg, fetch=_local_fetch(src), log=lambda _: None) == "downloaded"
+    assert (cfg.paths.raw_dir / cfg.data.m5.actuals.file).read_bytes() == src.read_bytes()
+    calls: list[str] = []
+    assert ensure_actuals(cfg, fetch=_local_fetch(src, calls), log=lambda _: None) == "skipped"
+    assert calls == []
+
+
+def test_actuals_with_wrong_sha256_deleted_and_refused(tmp_path: Path) -> None:
+    src, _, size = _actuals_source(tmp_path)
+    cfg = _actuals_config(tmp_path, "0" * 64, size)
+    with pytest.raises(DownloadError, match="SHA-256"):
+        ensure_actuals(cfg, fetch=_local_fetch(src), log=lambda _: None)
+    assert not (cfg.paths.raw_dir / cfg.data.m5.actuals.file).exists()
+
+
+def test_actuals_with_wrong_size_deleted_and_refused(tmp_path: Path) -> None:
+    src, sha, size = _actuals_source(tmp_path)
+    cfg = _actuals_config(tmp_path, sha, size + 1)
+    with pytest.raises(DownloadError, match="size"):
+        ensure_actuals(cfg, fetch=_local_fetch(src), log=lambda _: None)
+    assert not (cfg.paths.raw_dir / cfg.data.m5.actuals.file).exists()
+
+
+def test_tampered_local_actuals_replaced_by_pinned_file(tmp_path: Path) -> None:
+    src, sha, size = _actuals_source(tmp_path)
+    cfg = _actuals_config(tmp_path, sha, size)
+    path = cfg.paths.raw_dir / cfg.data.m5.actuals.file
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"item_id,dept_id\nA,X\n")  # same size, different content
+    assert ensure_actuals(cfg, fetch=_local_fetch(src), log=lambda _: None) == "downloaded"
+    assert path.read_bytes() == src.read_bytes()
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "match"),
+    [
+        ("sha256", "ABC", "sha256"),
+        ("sha256", "g" * 64, "sha256"),
+        ("url", "http://drive.google.com/x", "https://"),
+        ("file", "../sales_test_evaluation.csv", "plain file name"),
+        ("days", 27, "horizon_days"),
+        ("extra_key", 1, "extra_key"),
+    ],
+)
+def test_invalid_actuals_config_rejected(raw_cfg: dict[str, Any], key: str, value: Any, match: str) -> None:
+    bad = copy.deepcopy(raw_cfg)
+    bad["data"]["m5"]["actuals"][key] = value
+    with pytest.raises(ConfigError, match=match):
+        parse_config(bad)
+
+
+def test_repo_actuals_config_is_pinned(raw_cfg: dict[str, Any]) -> None:
+    a = parse_config(raw_cfg).data.m5.actuals
+    assert a.file == "sales_test_evaluation.csv"
+    assert a.sha256 == "73773250dd7f7464f7a1bf3a54874dc7fc8cbb49885cd0bf1efe09bf48fd930d"
+    assert a.size_bytes == 3_260_569
+    assert (a.first_day, a.days, a.expected_series) == (1942, 28, 30490)
+    assert a.source_url == "https://github.com/Mcompetitions/M5-methods"

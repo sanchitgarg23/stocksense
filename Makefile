@@ -27,7 +27,7 @@ test: ## Run the test suite
 check-config: ## Validate config.yaml (types, buckets, per-bucket leakage guards)
 	$(PY) -m stocksense.config config.yaml
 
-download: ## Download the M5 archive from Zenodo, verify MD5, extract 3 CSVs into data/raw
+download: ## Download the M5 archive (Zenodo, MD5) and the evaluation-period actuals (organizers, SHA-256) into data/raw
 	$(PY) scripts/download_data.py config.yaml
 
 data: ## Build the M5 panel from data/raw (parquet + validation report)

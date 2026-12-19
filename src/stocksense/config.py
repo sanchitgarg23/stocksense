@@ -79,6 +79,20 @@ class DownloadConfig:
 
 
 @dataclass(frozen=True)
+class ActualsConfig:
+    """Evaluation-period actual sales, used only to score the published forecast."""
+
+    source_url: str
+    url: str
+    file: str
+    sha256: str
+    size_bytes: int
+    first_day: int
+    days: int
+    expected_series: int
+
+
+@dataclass(frozen=True)
 class M5Config:
     sales_files: tuple[str, ...]
     calendar_file: str
@@ -90,6 +104,7 @@ class M5Config:
     selection_file: str
     validation_report_file: str
     download: DownloadConfig
+    actuals: ActualsConfig
 
 
 @dataclass(frozen=True)
@@ -451,6 +466,32 @@ def _parse_download(raw: dict[str, Any]) -> DownloadConfig:
     )
 
 
+def _parse_actuals(raw: dict[str, Any]) -> ActualsConfig:
+    where = "data.m5.actuals"
+    _exact_keys(
+        raw, ("source_url", "url", "file", "sha256", "size_bytes", "first_day", "days", "expected_series"), where
+    )
+    for key in ("source_url", "url"):
+        if not isinstance(raw[key], str) or not raw[key].startswith("https://"):
+            raise ConfigError(f"'{where}.{key}' must be an https:// URL, got {raw[key]!r}")
+    sha = raw["sha256"]
+    if not isinstance(sha, str) or len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha):
+        raise ConfigError(f"'{where}.sha256' must be 64 lowercase hex characters, got {sha!r}")
+    file = raw["file"]
+    if not isinstance(file, str) or not file or "/" in file or "\\" in file:
+        raise ConfigError(f"'{where}.file' must be a plain file name, got {file!r}")
+    return ActualsConfig(
+        source_url=raw["source_url"],
+        url=raw["url"],
+        file=file,
+        sha256=sha,
+        size_bytes=_positive_int(raw["size_bytes"], f"{where}.size_bytes"),
+        first_day=_positive_int(raw["first_day"], f"{where}.first_day"),
+        days=_positive_int(raw["days"], f"{where}.days"),
+        expected_series=_positive_int(raw["expected_series"], f"{where}.expected_series"),
+    )
+
+
 def _mapping(value: Any, where: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ConfigError(f"'{where}' must be a mapping")
@@ -667,6 +708,7 @@ def parse_config(raw: dict[str, Any], root: Path | None = None) -> Config:
         selection_file=str(_require(m, "selection_file", "data.m5")),
         validation_report_file=str(_require(m, "validation_report_file", "data.m5")),
         download=download,
+        actuals=_parse_actuals(_section(m, "actuals")),
     )
     if m5.calendar_file not in download.extract or m5.prices_file not in download.extract:
         raise ConfigError("'data.m5.download.extract' must include the calendar and prices files")
@@ -692,6 +734,8 @@ def parse_config(raw: dict[str, Any], root: Path | None = None) -> Config:
     f = _section(raw, "forecast")
     _exact_keys(f, ("horizon_days", "strategy", "buckets"), "forecast")
     h = _positive_int(f["horizon_days"], "forecast.horizon_days")
+    if data.m5.actuals.days != h:
+        raise ConfigError(f"'data.m5.actuals.days' ({data.m5.actuals.days}) must equal 'forecast.horizon_days' ({h})")
     strategy = _choice(f["strategy"], SUPPORTED_STRATEGIES, "forecast.strategy")
     if not isinstance(f["buckets"], list) or not f["buckets"]:
         raise ConfigError("'forecast.buckets' must be a non-empty list")

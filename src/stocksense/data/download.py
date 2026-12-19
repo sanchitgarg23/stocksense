@@ -173,3 +173,54 @@ def ensure_raw_data(
     if not extracted_files_match(archive, raw_dir, d.extract):
         raise DownloadError("Extracted files do not match the archive after extraction")
     return status
+
+
+def sha256sum(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for block in iter(lambda: fh.read(_CHUNK), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def _actuals_problem(path: Path, size_bytes: int, sha256: str) -> str | None:
+    """None if the file has the pinned size and SHA-256, else what is wrong."""
+    size = path.stat().st_size
+    if size != size_bytes:
+        return f"size {size:,} bytes, expected {size_bytes:,}"
+    actual = sha256sum(path)
+    if actual != sha256:
+        return f"SHA-256 {actual}, expected {sha256}"
+    return None
+
+
+def ensure_actuals(
+    cfg: Config,
+    fetch: Fetch = fetch_url,
+    sleep: Callable[[float], None] = time.sleep,
+    log: Log = print,
+) -> str:
+    """Make raw_dir hold the pinned evaluation-period actuals file. Returns what was done.
+
+    A present file that fails the size or SHA-256 check is deleted and fetched again.
+    A fetched file that fails it is deleted and the run stops: no other file is accepted.
+    """
+    a = cfg.data.m5.actuals
+    d = cfg.data.m5.download
+    raw_dir = cfg.paths.raw_dir
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    path = raw_dir / a.file
+    if path.is_file():
+        problem = _actuals_problem(path, a.size_bytes, a.sha256)
+        if problem is None:
+            log(f"Found {a.file}; size and SHA-256 match. Nothing to do.")
+            return "skipped"
+        log(f"Found {a.file} but {problem}; deleting it and downloading again")
+        path.unlink()
+    download_with_retries(a.url, path, d.retries, d.retry_wait_seconds, d.timeout_seconds, fetch, sleep, log)
+    problem = _actuals_problem(path, a.size_bytes, a.sha256)
+    if problem is not None:
+        path.unlink()
+        raise DownloadError(f"{a.file} from {a.url} has {problem}. File deleted.")
+    log(f"SHA-256 OK: {a.sha256} ({a.size_bytes:,} bytes)")
+    return "downloaded"

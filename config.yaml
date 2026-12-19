@@ -46,6 +46,21 @@ data:
       retry_wait_seconds: 5
       timeout_seconds: 60
       extract: [sales_train_evaluation.csv, calendar.csv, sell_prices.csv]
+    actuals:
+      # Actual sales for the forecast period (d_1942-d_1969, 23 May - 19 Jun 2016),
+      # released by the M5 organizers after the competition ("Dataset" folder of
+      # the Google Drive linked from source_url). Used only to score the
+      # forecast already published in web/public/data; never for training,
+      # features or any choice. Kept in raw_dir, never committed, never published
+      # day by day. make download refuses any file whose size or SHA-256 differs.
+      source_url: https://github.com/Mcompetitions/M5-methods
+      url: https://drive.google.com/uc?export=download&id=1Bj7Xj15yn4j6-BM_mpSmOVTV0c2ihEdo
+      file: sales_test_evaluation.csv
+      sha256: 73773250dd7f7464f7a1bf3a54874dc7fc8cbb49885cd0bf1efe09bf48fd930d
+      size_bytes: 3260569
+      first_day: 1942          # d_1942 = 2016-05-23, the day after the last training sales date
+      days: 28
+      expected_series: 30490
 
 forecast:
   horizon_days: 28
