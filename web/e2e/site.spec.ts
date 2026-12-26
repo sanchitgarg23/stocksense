@@ -243,6 +243,60 @@ test.describe("live check (Phase 7)", () => {
   });
 });
 
+test.describe("your data (bulk upload)", () => {
+  // Made-up test files: every product sells 3 units a day for 100 days.
+  const day = (i: number) => new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10);
+  const ids = Array.from({ length: 150 }, (_, i) => `ITEM_${String(i).padStart(3, "0")}`);
+  const file = (name: string, text: string) => ({ name, mimeType: "text/csv", buffer: Buffer.from(text) });
+  const sales = file("sales.csv", "product_id,date,units_sold\n" + ids.flatMap((id) => Array.from({ length: 100 }, (_, i) => `${id},${day(i)},3`)).join("\n"));
+  const stock = file("stock.csv", "product_id,on_hand\n" + ids.map((id, i) => `${id},${i === 149 ? 0 : 100}`).join("\n"));
+
+  test("uploads many products at once, orders urgent first, and sends nothing @mobile", async ({ page, isMobile }) => {
+    await page.goto("./bulk/", { waitUntil: "networkidle" });
+    const requests: string[] = [];
+    page.on("request", (r) => !r.url().startsWith("blob:") && requests.push(`${r.method()} ${r.url()}`));
+    await page.getByTestId("sales-file").setInputFiles(sales);
+    await page.getByTestId("stock-file").setInputFiles(stock);
+    await page.getByTestId("run").click();
+    const table = page.getByTestId("bulk-table");
+    await expect(page.getByRole("heading", { name: "3. Order list for 150 products" })).toBeVisible();
+    // Steady 3 a day: 14 days (lead time 7 + review 7) = 42 units for an empty shelf.
+    const first = table.locator("tbody tr").first();
+    await expect(first).toContainText("ITEM_149");
+    await expect(first).toContainText("42");
+    await expect(page.getByTestId("bulk-count-critical")).toHaveText("1");
+    await expect(page.getByTestId("bulk-page")).toHaveText("Page 1 of 2");
+    await page.getByTestId("bulk-next").click();
+    await expect(table.locator("tbody tr")).toHaveCount(50);
+    await page.getByTestId("bulk-search").fill("item_149");
+    await expect(table.locator("tbody tr")).toHaveCount(1);
+    await page.getByTestId("bulk-lead-time").selectOption("14");
+    await expect(table.locator("tbody tr").first()).toContainText("63");
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(accessibility.violations).toEqual([]);
+    if (!isMobile) {
+      const saved = page.waitForEvent("download");
+      await page.getByTestId("bulk-download").click();
+      const csv = readFileSync(await (await saved).path(), "utf8");
+      expect(csv.split("\r\n")[1]).toContain("ITEM_149,Critical,63,0");
+    }
+    expect(requests).toEqual([]);
+  });
+
+  test("a wrong date format is reported with its row, and no list is shown", async ({ page }) => {
+    await page.goto("./bulk/");
+    await page.getByTestId("run").click();
+    await expect(page.getByTestId("bulk-error")).toHaveText("Choose both files first.");
+    await page.getByTestId("sales-file").setInputFiles(file("sales.csv", "product_id,date,units_sold\nA,31/01/2024,3"));
+    await page.getByTestId("stock-file").setInputFiles(stock);
+    await page.getByTestId("run").click();
+    await expect(page.getByTestId("bulk-error")).toContainText('Row 2: date "31/01/2024"');
+    await expect(page.getByTestId("bulk-result")).toHaveCount(0);
+  });
+});
+
 test.describe("keyboard and accessibility", () => {
   test("skip link is the first stop and reaches the content", async ({ page }) => {
     await page.goto("./");
@@ -253,7 +307,7 @@ test.describe("keyboard and accessibility", () => {
     await expect(page).toHaveURL(/#main$/);
   });
 
-  const pages = ["./", `./product/${overview.series[0].series_id}/`, "./simulator/", "./results/", "./method/", "./no-such-page/"];
+  const pages = ["./", `./product/${overview.series[0].series_id}/`, "./simulator/", "./bulk/", "./results/", "./method/", "./no-such-page/"];
   for (const theme of ["light", "dark"] as const) {
     for (const url of pages) {
       test(`axe: no WCAG A/AA violations on ${url} (${theme})`, async ({ page }) => {
@@ -270,7 +324,7 @@ test.describe("keyboard and accessibility", () => {
   test("static build under the sub-path loads with no failed requests", async ({ page }) => {
     const failed: string[] = [];
     page.on("response", (r) => r.status() >= 400 && failed.push(`${r.status()} ${r.url()}`));
-    for (const url of ["./", "./simulator/", "./results/"]) {
+    for (const url of ["./", "./simulator/", "./bulk/", "./results/"]) {
       await page.goto(url);
       await page.waitForLoadState("networkidle");
     }

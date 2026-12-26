@@ -107,6 +107,7 @@ tests/                  pytest suite (m5_synthetic.py = M5-format fixture)
 docs/data.md            dataset, schema, validation, backtest windows, caveats
 docs/modelling.md       buckets, features, closures, models, metrics, selection, freeze, limits
 docs/inventory.md       rolling forecasts, intervals, shift warning, reorder policy, simulation, export
+docs/bulk_upload.md     "Your data" page: CSV formats, method, limits
 docs/live_check.md      Phase 7: published forecast scored against the M5 evaluation-period actuals
 frozen/                 phase3_selection.json, phase4_rules.json, phase7_baseline.json (tracked, tagged)
 .github/workflows/       ci.yml (lint, tests on synthetic fixtures, web checks), pages.yml (deploy main)
@@ -116,7 +117,7 @@ artifacts/{models,reports}/     run outputs (git-ignored)
 notebooks/              exploration only
 web/                    Next.js static site; reads web/public/data/*.json
   public/data/schema.json   JSON schema for the exported files
-  src/app/                  pages: overview, product/[id], simulator, results, method, not-found
+  src/app/                  pages: overview, product/[id], simulator, bulk ("Your data"), results, method, not-found
   src/components/           runway, charts, tables, controls (status colours only for status)
   src/lib/                  types.ts, reorder.ts (browser formulas), reorder_cases.json (shared cases)
   e2e/                      Playwright browser tests + axe checks
@@ -146,6 +147,7 @@ docs/lighthouse.json        last measured Lighthouse scores
 - `make inventory` — after the phase4-frozen tag: windows 4-6 coverage, shift warning, simulation
 - `make export` — refit the selected model on all data, write web/public/data/*.json
 - `make live-baseline` — weekday-mean-4 for 23 May-19 Jun 2016 from frozen rules (frozen and tagged phase7-baseline-frozen; never rerun to change it)
+- `make bulk-config` — settings (web/public/data/bulk.json) and Python reference cases for the "Your data" page; reads no M5 data
 - `make live-check` — score the published XGBoost and the tagged baseline against the actuals; summary numbers only
 - `make live-context` — read-only: sales in the forecast weeks vs the 4 weeks before (2016, 2015, 2014), by category and store
 - `make test-web` — browser formula tests (bun)

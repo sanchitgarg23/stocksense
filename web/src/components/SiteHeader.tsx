@@ -7,6 +7,7 @@ import { useEffect, useId, useState } from "react";
 const NAV = [
   { href: "/", label: "Overview" },
   { href: "/simulator/", label: "Simulator" },
+  { href: "/bulk/", label: "Your data" },
   { href: "/results/", label: "Results" },
   { href: "/method/", label: "Method" },
 ];
@@ -123,8 +124,17 @@ export function SiteHeader({ dataEnd }: { dataEnd: string }) {
           className="mx-auto flex w-full max-w-[1200px] flex-wrap gap-x-4 gap-y-0.5 px-4 py-1.5 text-xs text-ink-2 sm:px-6 lg:px-8"
           data-testid="demo-banner"
         >
-          <span className="font-medium text-ink">Historical demo: data to {dataEnd}</span>
-          <span>Stock, orders and costs are simulated</span>
+          {pathname.startsWith("/bulk") ? (
+            <>
+              <span className="font-medium text-ink">Your files stay in this browser</span>
+              <span>Simple forecast method, not tested on your data</span>
+            </>
+          ) : (
+            <>
+              <span className="font-medium text-ink">Historical demo: data to {dataEnd}</span>
+              <span>Stock, orders and costs are simulated</span>
+            </>
+          )}
         </p>
       </div>
     </header>

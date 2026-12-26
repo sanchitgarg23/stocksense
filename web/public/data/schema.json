@@ -2482,6 +2482,106 @@
    ],
    "additionalProperties": false,
    "description": "Phase 7: the published forecast scored against actual sales. Summary numbers only; no daily actual sales."
+  },
+  "bulk": {
+   "type": "object",
+   "description": "Settings of the 'Your data' page (make bulk-config).",
+   "properties": {
+    "schema_version": {
+     "type": "string",
+     "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "min_scale": {
+     "type": "number"
+    },
+    "quantile_probs": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     }
+    },
+    "horizon_days": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "season_length_days": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "weeks": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "max_lookback_weeks": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "scale_days": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "scale_lag_days": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "min_history_days": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "min_train_days": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "origin_step_days": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "max_origins": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "recent_days": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "min_error_samples": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "max_file_mb": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "max_products": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "page_size": {
+     "type": "integer",
+     "minimum": 1
+    }
+   },
+   "required": [
+    "horizon_days",
+    "max_file_mb",
+    "max_lookback_weeks",
+    "max_origins",
+    "max_products",
+    "min_error_samples",
+    "min_history_days",
+    "min_scale",
+    "min_train_days",
+    "origin_step_days",
+    "page_size",
+    "quantile_probs",
+    "recent_days",
+    "scale_days",
+    "scale_lag_days",
+    "schema_version",
+    "season_length_days",
+    "weeks"
+   ],
+   "additionalProperties": false
   }
  }
 }

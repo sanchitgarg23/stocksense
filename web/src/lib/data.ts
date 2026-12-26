@@ -2,6 +2,7 @@
 // comes from these files, written by `make export`.
 import fs from "node:fs";
 import path from "node:path";
+import type { BulkSettings } from "./bulk/engine";
 import type { Inventory, LiveCheck, Metadata, ModelComparison, Overview, SeriesFile } from "./types";
 
 const DIR = path.join(process.cwd(), "public", "data");
@@ -14,6 +15,8 @@ export const getMetadata = (): Metadata => load<Metadata>("metadata.json");
 export const getOverview = (): Overview => load<Overview>("overview.json");
 export const getModelComparison = (): ModelComparison => load<ModelComparison>("model_comparison.json");
 export const getInventory = (): Inventory => load<Inventory>("inventory.json");
+/** "Your data" page settings (make bulk-config). */
+export const getBulkSettings = (): BulkSettings => load<BulkSettings>("bulk.json");
 /** Phase 7 (make live-check): summary numbers only. */
 export const getLiveCheck = (): LiveCheck => load<LiveCheck>("live_check.json");
 

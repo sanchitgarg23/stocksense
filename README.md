@@ -51,6 +51,14 @@ The website has five pages: the ranked Overview, a page per product (order
 reasoning in plain English, forecast chart, past accuracy), a Simulator to
 change stock, lead time (1–21 days) and service level, Results and Method.
 
+## Use it with your own data
+
+The **Your data** page takes two CSV files, daily sales and current stock, for
+as many as 10,000 products at once, and returns an order list you can download.
+The files stay in your browser. It uses the simple weekday-average method, not
+XGBoost, and has not been tested on anyone's data: the results below do not
+apply to it. Details: [docs/bulk_upload.md](docs/bulk_upload.md).
+
 ## Results
 
 All results below are from the final test windows 4–6 (29 Feb to 22 May 2016),
@@ -247,6 +255,7 @@ make calibrate    # windows 1-3 forecast errors -> frozen/phase4_rules.json
 make inventory    # windows 4-6 coverage, shift warning, stock simulation
 make export       # refit on all data, write web/public/data/*.json
 make live-baseline  # weekday-mean-4 for 23 May-19 Jun from frozen rules (already frozen and tagged)
+make bulk-config  # settings and reference cases for the "Your data" page
 make live-check   # score both forecasts against the actuals; summary numbers only
 make live-context # read-only: sales in the forecast weeks vs the 4 weeks before, 2014-2016
 ```

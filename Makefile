@@ -9,7 +9,7 @@ WEB_BASE_PATH ?= /stocksense
 WEB_PORT ?= 4173
 
 .DEFAULT_GOAL := help
-.PHONY: live-baseline live-check live-context help setup test test-web checks web web-test web-serve web-lighthouse web-screenshots check-config download data check-data verify-data eda all-data features baseline train compare compare-report calibrate inventory export clean clean-outputs
+.PHONY: bulk-config live-baseline live-check live-context help setup test test-web checks web web-test web-serve web-lighthouse web-screenshots check-config download data check-data verify-data eda all-data features baseline train compare compare-report calibrate inventory export clean clean-outputs
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -111,6 +111,9 @@ clean-outputs: ## Remove generated data, models and reports (keeps raw data)
 
 live-baseline: ## Phase 7: weekday-mean-4 for the published forecast period from frozen rules (reads no actuals)
 	$(PY) -m stocksense.evaluation.live_baseline config.yaml
+
+bulk-config: ## Settings and reference cases for the "Your data" page (reads no M5 data)
+	$(PY) -m stocksense.export.bulk config.yaml
 
 live-check: ## Phase 7: score the published forecast and the tagged baseline against the actuals
 	$(PY) -m stocksense.evaluation.live_check config.yaml

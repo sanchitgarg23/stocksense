@@ -47,3 +47,5 @@ web/next-env.d.ts
 # Browser test output
 web/test-results/
 web/playwright-report/
+# upload files cut from the M5 data to try the "Your data" page; never commit
+artifacts/bulk_sample/

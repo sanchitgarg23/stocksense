@@ -351,6 +351,23 @@ class LiveCheckConfig:
 
 
 @dataclass(frozen=True)
+class BulkUploadConfig:
+    """"Your data" page: forecasting a visitor's uploaded sales in the browser."""
+
+    web_file: str
+    cases_file: Path
+    min_history_days: int
+    min_train_days: int
+    origin_step_days: int
+    max_origins: int
+    recent_days: int
+    min_error_samples: int
+    max_file_mb: int
+    max_products: int
+    page_size: int
+
+
+@dataclass(frozen=True)
 class Config:
     project: ProjectConfig
     paths: PathsConfig
@@ -368,6 +385,7 @@ class Config:
     inventory: InventoryConfig
     export: ExportConfig
     live_check: LiveCheckConfig
+    bulk_upload: BulkUploadConfig
 
 
 def _section(raw: dict[str, Any], key: str) -> dict[str, Any]:
@@ -973,6 +991,7 @@ def parse_config(raw: dict[str, Any], root: Path | None = None) -> Config:
         inventory=inventory,
         export=export,
         live_check=_parse_live_check(_section(raw, "live_check"), root),
+        bulk_upload=_parse_bulk_upload(_section(raw, "bulk_upload"), root, _section(raw, "forecast")),
     )
 
 
@@ -1010,6 +1029,21 @@ def _parse_live_check(raw: dict[str, Any], root: Path | None) -> LiveCheckConfig
         context_lag_weeks=lags,
         outputs={k: str(v) for k, v in outputs.items()},
     )
+
+
+def _parse_bulk_upload(raw: dict[str, Any], root: Path | None, forecast: dict[str, Any]) -> BulkUploadConfig:
+    where = "bulk_upload"
+    ints = ("min_history_days", "min_train_days", "origin_step_days", "max_origins", "recent_days",
+            "min_error_samples", "max_file_mb", "max_products", "page_size")
+    _exact_keys(raw, ("web_file", "cases_file", *ints), where)
+    web_file = raw["web_file"]
+    if not isinstance(web_file, str) or not web_file.endswith(".json") or "/" in web_file:
+        raise ConfigError(f"'{where}.web_file' must be a plain .json file name, got {web_file!r}")
+    values = {k: _positive_int(raw[k], f"{where}.{k}") for k in ints}
+    need = values["min_train_days"] + int(forecast["horizon_days"])
+    if values["min_history_days"] < need:
+        raise ConfigError(f"'{where}.min_history_days' must be at least min_train_days + horizon_days = {need}")
+    return BulkUploadConfig(web_file=web_file, cases_file=_resolve(raw["cases_file"], root, f"{where}.cases_file"), **values)
 
 
 def _prob(value: Any, name: str, low: float = 0.0, high: float = 1.0) -> float:

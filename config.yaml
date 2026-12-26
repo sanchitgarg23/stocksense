@@ -333,3 +333,22 @@ live_check:
     metrics: live_check_metrics.json
     report: live_check_report.md
     context: live_context_report.md
+
+bulk_upload:
+  # "Your data" page: the visitor's CSVs are processed in the browser with the
+  # weekday-mean-4 settings (models) and the error-scale settings (uncertainty).
+  # Safety stock comes from that method's errors on the uploaded sales:
+  # forecasts from up to max_origins past dates, origin_step_days apart, each
+  # with at least min_train_days of history, pooled over every product.
+  web_file: bulk.json                # in export.dir
+  cases_file: web/src/lib/bulk_cases.json   # Python reference cases for the browser code
+  min_history_days: 84               # products with less history are listed as skipped
+  min_train_days: 28
+  origin_step_days: 7
+  max_origins: 12
+  recent_days: 28                    # skip a product with no sales data in the last days
+  min_error_samples: 30              # warn when a safety margin rests on fewer past errors
+  max_file_mb: 40
+  max_products: 10000
+  page_size: 100                     # rows of the result table per page
+
